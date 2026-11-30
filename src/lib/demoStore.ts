@@ -12,6 +12,29 @@ const DEMO_MEDS_KEY = 'medimate_demo_medications_patient_ramesh';
 const DEMO_DOSES_KEY_PREFIX = 'medimate_demo_dose_logs_patient_ramesh_';
 export const DEMO_SYNC_EVENT = 'medimate_demo_sync';
 
+/**
+ * Clears demo store keys from localStorage so real authenticated sessions
+ * never accidentally pick up or leak demo medications.
+ */
+export function clearDemoSessionStorage(): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.removeItem(DEMO_MEDS_KEY);
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && (key.startsWith(DEMO_DOSES_KEY_PREFIX) || key.startsWith('medimate_demo_'))) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function getDemoMedications(patientId = 'patient_ramesh'): MedicationDocument[] {
   if (typeof localStorage === 'undefined') {
     return getMockMedications(patientId);

@@ -522,19 +522,21 @@ export function CaregiverDashboard() {
         )
       );
 
-      updateDemoMedication(
-        existingId,
-        {
-          name: payload.name,
-          dosage: payload.dosage,
-          instructions: payload.instructions,
-          schedule,
-          shape: payload.shape,
-          color: payload.color,
-        },
-        date
-      );
-      setDoses(getDemoDoseLogs(date, true));
+      if (isDemoSession || patientId === 'patient_ramesh') {
+        updateDemoMedication(
+          existingId,
+          {
+            name: payload.name,
+            dosage: payload.dosage,
+            instructions: payload.instructions,
+            schedule,
+            shape: payload.shape,
+            color: payload.color,
+          },
+          date
+        );
+        setDoses(getDemoDoseLogs(date, true));
+      }
 
       try {
         await updateMedication(existingId, {
@@ -561,7 +563,7 @@ export function CaregiverDashboard() {
     }
 
     const newMedBase = {
-      patientId: patientId || 'patient_ramesh',
+      patientId: patientId || (isDemoSession ? 'patient_ramesh' : currentUid),
       name: payload.name,
       dosage: payload.dosage,
       instructions: payload.instructions,
@@ -603,8 +605,10 @@ export function CaregiverDashboard() {
       )
     );
 
-    toggleDemoMedicationActive(med.id, nextActive, date);
-    setDoses(getDemoDoseLogs(date, true));
+    if (isDemoSession || patientId === 'patient_ramesh') {
+      toggleDemoMedicationActive(med.id, nextActive, date);
+      setDoses(getDemoDoseLogs(date, true));
+    }
 
     try {
       await setMedicationActive(med.id, nextActive);

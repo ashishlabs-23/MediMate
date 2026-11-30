@@ -372,8 +372,12 @@ export function TodayView() {
       },
       (err) => {
         console.warn('TodayView subscription fallback:', err.message);
-        setDoses(applyPendingOverlay(getDemoDoseLogs(date, false), pendingUndoRef.current));
-        setErrorMsg(null);
+        if (isDemoSession || patientId === 'patient_ramesh') {
+          setDoses(applyPendingOverlay(getDemoDoseLogs(date, false), pendingUndoRef.current));
+          setErrorMsg(null);
+        } else {
+          setErrorMsg(err.message);
+        }
         setIsLoading(false);
       }
     );
@@ -387,12 +391,13 @@ export function TodayView() {
 
   // Reactive cross-view sync for demo/local sessions (e.g. caregiver Priya adds/edits medicine)
   useEffect(() => {
+    if (!isDemoSession && patientId !== 'patient_ramesh') return;
     const handleSync = () => {
       setDoses(applyPendingOverlay(getDemoDoseLogs(date, false), pendingUndoRef.current));
     };
     window.addEventListener(DEMO_SYNC_EVENT, handleSync);
     return () => window.removeEventListener(DEMO_SYNC_EVENT, handleSync);
-  }, [date]);
+  }, [date, isDemoSession, patientId]);
 
   const handleTaken = useCallback(
     async (doseId: string) => {
@@ -808,26 +813,28 @@ export function TodayView() {
             <span className="text-xs text-ink-muted font-medium">Send to family:</span>
             <button
               type="button"
+              disabled={!careInviteCode}
               onClick={() => {
                 if (typeof window !== 'undefined') {
                   window.open(whatsappShareUrl, '_blank', 'noopener,noreferrer');
                 }
               }}
               aria-label="Share via WhatsApp"
-              className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-focus transition-colors"
+              className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 border border-emerald-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-focus transition-colors"
             >
               <MessageCircle className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
               <span>WhatsApp</span>
             </button>
             <button
               type="button"
+              disabled={!careInviteCode}
               onClick={() => {
                 if (typeof window !== 'undefined') {
                   window.location.href = mailtoShareUrl;
                 }
               }}
               aria-label="Share via Mail app"
-              className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-50 text-blue-800 hover:bg-blue-100 border border-blue-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-focus transition-colors"
+              className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-50 text-blue-800 hover:bg-blue-100 disabled:opacity-50 border border-blue-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-focus transition-colors"
             >
               <Mail className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
               <span>Mail</span>
@@ -835,9 +842,10 @@ export function TodayView() {
             {canNativeShare && (
               <button
                 type="button"
+                disabled={!careInviteCode}
                 onClick={() => void handleNativeShare()}
                 aria-label="Share via device"
-                className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 text-ink hover:bg-slate-200 border border-slate-300 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-focus transition-colors"
+                className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 text-ink hover:bg-slate-200 disabled:opacity-50 border border-slate-300 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-focus transition-colors"
               >
                 <Share2 className="w-3.5 h-3.5 text-ink-secondary" aria-hidden="true" />
                 <span>Share…</span>

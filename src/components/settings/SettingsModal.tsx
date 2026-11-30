@@ -10,10 +10,19 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, Contrast, Type, Vibrate, Volume2, X } from 'lucide-react';
+import { Bell, BellOff, Contrast, Type, User, Vibrate, Volume2, X } from 'lucide-react';
 import type { AccessibilityPreferences } from '../../types/firestore';
 import { registerFcmToken } from '../../lib/firebase';
 import { playDueAlertTone, speakReminder } from '../../lib/sound';
+import { useAuthContext, type AuthContextValue } from '../../contexts/AuthContext';
+
+function useOptionalAuthContext(): AuthContextValue | null {
+  try {
+    return useAuthContext();
+  } catch {
+    return null;
+  }
+}
 
 export interface SettingsModalProps {
   isOpen: boolean;
@@ -61,6 +70,30 @@ export function SettingsModal({
   );
   const [isRequestingPermission, setIsRequestingPermission] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+
+  const authCtx = useOptionalAuthContext();
+  const userProfile = authCtx?.userProfile;
+  const firebaseUser = authCtx?.firebaseUser;
+  const isDemo = authCtx?.isDemo;
+
+  const displayName =
+    userProfile?.displayName ||
+    firebaseUser?.displayName ||
+    (isDemo ? 'Ramesh Sharma' : 'Signed-In Account');
+
+  const emailOrUsername =
+    firebaseUser?.email ||
+    userProfile?.email ||
+    (userProfile?.username ? `@${userProfile.username}` : '') ||
+    (isDemo ? 'Demo Mode (Local)' : '');
+
+  const roleLabel = isDemo
+    ? 'Demo Mode (Sample Data)'
+    : userProfile?.role === 'caregiver'
+    ? 'Family Caregiver'
+    : userProfile?.role === 'dual'
+    ? 'Dual User (Patient & Caregiver)'
+    : 'Patient (Simple Mode)';
 
   // Handle focus-on-open and focus restoration on close
   useEffect(() => {
@@ -254,6 +287,48 @@ export function SettingsModal({
 
         {/* Body */}
         <div className="px-6 py-5 space-y-5">
+          {/* Active Account Banner */}
+          <section
+            aria-labelledby="settings-account-heading"
+            data-testid="settings-account-card"
+            className="rounded-btn border border-teal-200 bg-teal-50/70 p-4"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-teal text-white shadow-sm font-bold text-lg">
+                <User className="w-6 h-6" aria-hidden="true" />
+                <span
+                  className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-white bg-emerald-500"
+                  title="Account active"
+                  aria-hidden="true"
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <p id="settings-account-heading" className="text-base font-bold text-ink-primary truncate">
+                    {displayName}
+                  </p>
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
+                      isDemo
+                        ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                        : 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                    }`}
+                  >
+                    {isDemo ? 'Demo Session' : 'Active Account'}
+                  </span>
+                </div>
+                {emailOrUsername && (
+                  <p className="text-xs text-ink-secondary truncate font-mono mt-0.5">
+                    {emailOrUsername}
+                  </p>
+                )}
+                <p className="text-xs font-medium text-brand-teal-dark mt-1">
+                  Role: <span className="font-semibold">{roleLabel}</span>
+                </p>
+              </div>
+            </div>
+          </section>
+
           {/* Accessibility & Feedback Toggles */}
           <section aria-labelledby="a11y-preferences-heading" className="space-y-3">
             <h3

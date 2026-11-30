@@ -17,6 +17,7 @@ import { onAuthStateChanged, signOut as firebaseSignOut, type User } from 'fireb
 import { Timestamp } from 'firebase/firestore';
 import { auth } from '../lib/firebase';
 import { getUserDocument, updateUserAccessibilityPreferences } from '../lib/firestore';
+import { clearDemoSessionStorage } from '../lib/demoStore';
 import type { AccessibilityPreferences, UserDocument, UserRole } from '../types/firestore';
 import type { AuthContextValue } from '../contexts/AuthContext';
 
@@ -257,6 +258,7 @@ export function useAuth(): AuthContextValue {
       isDemoRef.current = false;
       demoAuthUidSnapshotRef.current = null;
       firebaseUserRef.current = activeUser;
+      clearDemoSessionStorage();
       if (uidChanged) {
         userProfileRef.current = null;
       }
