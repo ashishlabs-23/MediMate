@@ -30,25 +30,11 @@ export function LandingHeader() {
           aria-label="MediMate Home"
           className="inline-flex items-center gap-2.5 min-h-[44px] min-w-[44px] px-1 rounded-btn text-ink-primary font-bold text-xl tracking-tight hover:text-brand-teal transition-colors"
         >
-          <span
-            aria-hidden="true"
-            className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-brand-teal text-white shadow-sm"
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M12 21s-7-4.5-9-9.5C1.5 7.5 4.2 4 7.8 4c2 0 3.5 1 4.2 2.2C12.7 5 14.2 4 16.2 4 19.8 4 22.5 7.5 21 11.5 19 16.5 12 21 12 21z" />
-              <path d="M12 9v5" />
-              <path d="M9.5 11.5h5" />
-            </svg>
-          </span>
+          <img
+            src="/icons/icon-192.png"
+            alt="MediMate"
+            className="w-9 h-9 rounded-xl object-contain shadow-sm"
+          />
           <span>MediMate</span>
         </Link>
 
