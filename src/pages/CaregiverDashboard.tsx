@@ -45,6 +45,14 @@ import {
   AddMedicationModal,
   type MedicationFormPayload,
 } from '../components/caregiver/AddMedicationModal';
+import {
+  DEMO_SYNC_EVENT,
+  getDemoDoseLogs,
+  getDemoMedications,
+  saveDemoMedication,
+  toggleDemoMedicationActive,
+  updateDemoMedication,
+} from '../lib/demoStore';
 import { AdherenceHistory } from '../components/caregiver/AdherenceHistory';
 import { CareCircleInviteModal } from '../components/caregiver/CareCircleInviteModal';
 import { AppShell } from '../components/layout/AppShell';
@@ -350,7 +358,7 @@ export function CaregiverDashboard() {
           setDoses(updatedDoses);
         } else if (patientId === 'patient_ramesh') {
           if (!demoDoseMutatedRef.current) {
-            setDoses(getMockDoses(date, true));
+            setDoses(getDemoDoseLogs(date, true));
           }
         } else if (!demoDoseMutatedRef.current) {
           setDoses([]);
@@ -362,7 +370,7 @@ export function CaregiverDashboard() {
         console.warn('Firestore subscription fallback (demo/unlinked):', err.message);
         if (patientId === 'patient_ramesh' || isDemoSession) {
           if (!demoDoseMutatedRef.current) {
-            setDoses(getMockDoses(date, true));
+            setDoses(getDemoDoseLogs(date, true));
           }
           setErrorMsg(null);
         } else {
@@ -402,7 +410,7 @@ export function CaregiverDashboard() {
           setMedications(meds);
         } else if (patientId === 'patient_ramesh') {
           if (!demoMedMutatedRef.current) {
-            setMedications(getMockMedications(patientId));
+            setMedications(getDemoMedications(patientId));
           }
         } else if (!demoMedMutatedRef.current) {
           setMedications([]);
@@ -412,7 +420,7 @@ export function CaregiverDashboard() {
       (err) => {
         console.warn('Medications subscription fallback:', err.message);
         if ((patientId === 'patient_ramesh' || isDemoSession) && !demoMedMutatedRef.current) {
-          setMedications(getMockMedications(patientId));
+          setMedications(getDemoMedications(patientId));
           setErrorMsg(null);
         }
         setIsMedsLoading(false);
@@ -466,6 +474,17 @@ export function CaregiverDashboard() {
       unsubMeds();
     };
   }, [patientId, date, last7Dates, isDemoSession]);
+
+  // Reactive cross-view sync for demo sessions (e.g. adult marks pill taken or adds med)
+  useEffect(() => {
+    if (!isDemoSession && patientId !== 'patient_ramesh') return;
+    const handleSync = () => {
+      setMedications(getDemoMedications('patient_ramesh'));
+      setDoses(getDemoDoseLogs(date, true));
+    };
+    window.addEventListener(DEMO_SYNC_EVENT, handleSync);
+    return () => window.removeEventListener(DEMO_SYNC_EVENT, handleSync);
+  }, [isDemoSession, patientId, date]);
 
   // Handler to manually resolve an unconfirmed dose
   const handleMarkResolved = async (doseId: string) => {
@@ -532,6 +551,20 @@ export function CaregiverDashboard() {
     };
 
     if (existingId) {
+      if (isDemoSession) {
+        updateDemoMedication(existingId, {
+          name: payload.name,
+          dosage: payload.dosage,
+          instructions: payload.instructions,
+          schedule,
+          shape: payload.shape,
+          color: payload.color,
+        });
+        setMedications(getDemoMedications('patient_ramesh'));
+        setDoses(getDemoDoseLogs(date, true));
+        return;
+      }
+
       demoMedMutatedRef.current = true;
       const now = Timestamp.now();
       setMedications((prev) =>
@@ -560,15 +593,22 @@ export function CaregiverDashboard() {
           shape: payload.shape,
           color: payload.color,
         });
+        updateDemoMedication(existingId, {
+          name: payload.name,
+          dosage: payload.dosage,
+          instructions: payload.instructions,
+          schedule,
+          shape: payload.shape,
+          color: payload.color,
+        });
       } catch (err) {
         console.warn('Medication update notice (offline/demo mode):', err);
       }
       return;
     }
 
-    demoMedMutatedRef.current = true;
     const newMedBase = {
-      patientId,
+      patientId: patientId || 'patient_ramesh',
       name: payload.name,
       dosage: payload.dosage,
       instructions: payload.instructions,
@@ -579,37 +619,40 @@ export function CaregiverDashboard() {
       createdBy: currentUid || 'caregiver',
     };
 
+    if (isDemoSession) {
+      const created = saveDemoMedication(newMedBase, date);
+      setMedications((prev) => [created, ...prev.filter((m) => m.id !== created.id)]);
+      setDoses(getDemoDoseLogs(date, true));
+      return;
+    }
+
+    demoMedMutatedRef.current = true;
+
     try {
       const created = await createMedication(newMedBase);
       setMedications((prev) =>
         prev.some((m) => m.id === created.id) ? prev : [created, ...prev]
       );
+      saveDemoMedication(newMedBase, date);
       await generateTodayLogsForMedication(created).catch(() => 0);
     } catch (err) {
       console.warn('Medication create notice (offline/demo mode):', err);
-      const now = Timestamp.now();
-      const localMed: MedicationDocument = {
-        ...newMedBase,
-        id: `local_med_${Date.now()}`,
-        createdAt: now,
-        updatedAt: now,
-      };
-      setMedications((prev) => [localMed, ...prev]);
-
-      const newTodayLogs = buildLocalDoseLogsForToday(localMed, date);
-      if (newTodayLogs.length > 0) {
-        demoDoseMutatedRef.current = true;
-        setDoses((prev) =>
-          [...prev, ...newTodayLogs].sort(
-            (a, b) => a.scheduledTime.toMillis() - b.scheduledTime.toMillis()
-          )
-        );
-      }
+      const created = saveDemoMedication(newMedBase, date);
+      setMedications((prev) =>
+        prev.some((m) => m.id === created.id) ? prev : [created, ...prev]
+      );
     }
   }
 
   async function handleToggleActive(med: MedicationDocument) {
     const nextActive = !med.active;
+    if (isDemoSession) {
+      toggleDemoMedicationActive(med.id, nextActive);
+      setMedications(getDemoMedications('patient_ramesh'));
+      setDoses(getDemoDoseLogs(date, true));
+      return;
+    }
+
     demoMedMutatedRef.current = true;
 
     setMedications((prev) =>

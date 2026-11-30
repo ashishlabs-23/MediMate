@@ -45,6 +45,8 @@ vi.mock('../../src/lib/generateTodayLogs', () => ({
 
 vi.mock('../../src/lib/sound', () => ({
   playConfirmationChime: () => mockPlayConfirmationChime(),
+  playDueAlertTone: vi.fn(),
+  speakReminder: vi.fn(),
 }));
 
 vi.mock('../../src/components/layout/AppShell', () => ({
@@ -87,6 +89,7 @@ function makeAuthValue(options: {
 
 describe('TodayView — R2-FE Trial / Demo Isolation', () => {
   beforeEach(() => {
+    localStorage.clear();
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 10, 25, 8, 5, 0, 0));
     mockSubscribeToDoseLogs.mockImplementation(() => vi.fn());
@@ -97,6 +100,7 @@ describe('TodayView — R2-FE Trial / Demo Isolation', () => {
 
   afterEach(() => {
     cleanup();
+    localStorage.clear();
     vi.useRealTimers();
     vi.clearAllMocks();
   });

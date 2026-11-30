@@ -21,6 +21,12 @@ import { Check, CheckCircle2, Link2, Mail, MessageCircle, Plus, Share2, Users } 
 import { createMedication, subscribeToCareCircle, subscribeToDoseLogs, updateDoseLog } from '../lib/firestore';
 import { generateTodayLogs, generateTodayLogsForMedication } from '../lib/generateTodayLogs';
 import { getMockCareCircle, getMockDoses } from '../lib/mockData';
+import {
+  DEMO_SYNC_EVENT,
+  getDemoDoseLogs,
+  saveDemoMedication,
+  updateDemoDoseLog,
+} from '../lib/demoStore';
 import { playConfirmationChime } from '../lib/sound';
 import { useReminderScheduler } from '../hooks/useReminderScheduler';
 import { evaluateDoseState } from '../domain/stateMachine';
@@ -177,11 +183,6 @@ export function TodayView() {
   const handleSaveMedication = async (payload: MedicationFormPayload) => {
     if (!effectivePatientId) return;
     try {
-      if (isDemoSession) {
-        setIsAddMedModalOpen(false);
-        setLiveMessage(`Prescription for ${payload.name} added.`);
-        return;
-      }
       const schedule = {
         times: payload.times,
         frequency: payload.frequency,
@@ -191,6 +192,28 @@ export function TodayView() {
         startDate: todayISO(),
         endDate: null,
       };
+
+      if (isDemoSession || effectivePatientId === 'patient_ramesh') {
+        saveDemoMedication(
+          {
+            patientId: effectivePatientId,
+            name: payload.name,
+            dosage: payload.dosage,
+            instructions: payload.instructions,
+            schedule,
+            shape: payload.shape,
+            color: payload.color,
+            active: true,
+            createdBy: effectivePatientId,
+          },
+          date
+        );
+        setDoses(applyPendingOverlay(getDemoDoseLogs(date, false), pendingUndoRef.current));
+        setIsAddMedModalOpen(false);
+        setLiveMessage(`Prescription for ${payload.name} added.`);
+        return;
+      }
+
       const created = await createMedication({
         patientId: effectivePatientId,
         name: payload.name,
@@ -213,14 +236,15 @@ export function TodayView() {
 
   const commitDoseUpdate = useCallback(
     (doseId: string, patch: DoseUpdatePatch) => {
-      if (isDemoSession) {
+      if (isDemoSession || effectivePatientId === 'patient_ramesh') {
+        updateDemoDoseLog(date, doseId, patch);
         return Promise.resolve();
       }
       return updateDoseLog(doseId, patch).catch((err: unknown) => {
         console.warn('Backend update notice (offline/demo mode):', err);
       });
     },
-    [isDemoSession]
+    [isDemoSession, effectivePatientId, date]
   );
 
   const flushPendingUndo = useCallback(
@@ -285,7 +309,7 @@ export function TodayView() {
     if (!patientId && !isDemoSession) return;
 
     if (isDemoSession) {
-      setDoses(applyPendingOverlay(getMockDoses(date, false), pendingUndoRef.current));
+      setDoses(applyPendingOverlay(getDemoDoseLogs(date, false), pendingUndoRef.current));
       setIsLoading(false);
       setErrorMsg(null);
       return;
@@ -302,7 +326,7 @@ export function TodayView() {
           updatedDoses.length > 0
             ? updatedDoses
             : patientId === 'patient_ramesh'
-            ? getMockDoses(date, false)
+            ? getDemoDoseLogs(date, false)
             : [];
         setDoses(applyPendingOverlay(baseDoses, pendingUndoRef.current));
         setIsLoading(false);
@@ -311,7 +335,7 @@ export function TodayView() {
       (err) => {
         console.warn('TodayView subscription fallback:', err.message);
         if (patientId === 'patient_ramesh') {
-          setDoses(applyPendingOverlay(getMockDoses(date, false), pendingUndoRef.current));
+          setDoses(applyPendingOverlay(getDemoDoseLogs(date, false), pendingUndoRef.current));
           setErrorMsg(null);
         } else {
           setErrorMsg(err.message);
@@ -326,6 +350,16 @@ export function TodayView() {
       unsubRef.current = null;
     };
   }, [patientId, date, isDemoSession]);
+
+  // Reactive cross-view sync for demo sessions (e.g. caregiver Priya adds/edits medicine)
+  useEffect(() => {
+    if (!isDemoSession && effectivePatientId !== 'patient_ramesh') return;
+    const handleSync = () => {
+      setDoses(applyPendingOverlay(getDemoDoseLogs(date, false), pendingUndoRef.current));
+    };
+    window.addEventListener(DEMO_SYNC_EVENT, handleSync);
+    return () => window.removeEventListener(DEMO_SYNC_EVENT, handleSync);
+  }, [isDemoSession, effectivePatientId, date]);
 
   const handleTaken = useCallback(
     async (doseId: string) => {

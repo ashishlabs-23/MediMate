@@ -135,12 +135,14 @@ function renderTodayView(authOptions?: { uid?: string; soundEnabled?: boolean })
 
 describe('TodayView 5-second Undo Toast & Chime', () => {
   beforeEach(() => {
+    localStorage.clear();
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 10, 25, 8, 5, 0, 0));
   });
 
   afterEach(() => {
     cleanup();
+    localStorage.clear();
     vi.useRealTimers();
     vi.clearAllMocks();
   });

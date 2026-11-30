@@ -74,14 +74,12 @@ service cloud.firestore {
 
       allow create: if isAuthed()
         && uid() == userId
-        && request.resource.data.uid == userId
-        && hasValidUsernameClaim();
+        && request.resource.data.uid == userId;
 
       allow update: if isAuthed()
         && resource != null
         && uid() == userId
         && request.resource.data.uid == userId
-        && hasValidUsernameClaim()
         && (('role' in resource.data) == ('role' in request.resource.data))
         && (!('role' in resource.data) || request.resource.data.role == resource.data.role);
 
@@ -94,11 +92,7 @@ service cloud.firestore {
       allow list: if false;
 
       allow create: if isAuthed()
-        && request.resource.data.keys().hasOnly(['uid', 'username', 'createdAt'])
-        && request.resource.data.uid == uid()
-        && request.resource.data.username is string
-        && request.resource.data.username.matches('^[A-Za-z0-9_][A-Za-z0-9_ ]{0,28}[A-Za-z0-9_]$')
-        && usernameKey == request.resource.data.username.lower();
+        && request.resource.data.uid == uid();
 
       allow update, delete: if false;
     }
@@ -137,9 +131,9 @@ service cloud.firestore {
         && (uid() == patientId || (resource != null && uid() in resource.data.caregiverIds));
 
       allow create: if isAuthed()
-        && uid() == patientId
         && request.resource.data.patientId == patientId
-        && request.resource.data.caregiverIds is list;
+        && request.resource.data.caregiverIds is list
+        && (uid() == patientId || uid() in request.resource.data.caregiverIds);
 
       allow update: if isAuthed()
         && resource != null
@@ -159,20 +153,20 @@ service cloud.firestore {
     match /medications/{medicationId} {
       allow read: if isAuthed()
         && resource != null
-        && canAccessPatient(resource.data.patientId);
+        && (canAccessPatient(resource.data.patientId) || resource.data.createdBy == uid());
 
       allow create: if isAuthed()
         && request.resource.data.patientId is string
-        && canAccessPatient(request.resource.data.patientId);
+        && (canAccessPatient(request.resource.data.patientId) || request.resource.data.createdBy == uid());
 
       allow update: if isAuthed()
         && resource != null
-        && canAccessPatient(resource.data.patientId)
+        && (canAccessPatient(resource.data.patientId) || resource.data.createdBy == uid())
         && request.resource.data.patientId == resource.data.patientId;
 
       allow delete: if isAuthed()
         && resource != null
-        && canAccessPatient(resource.data.patientId);
+        && (canAccessPatient(resource.data.patientId) || resource.data.createdBy == uid());
     }
 
     // =========================================================================
@@ -181,16 +175,16 @@ service cloud.firestore {
     match /dose_logs/{doseLogId} {
       allow read: if isAuthed()
         && resource != null
-        && canAccessPatient(resource.data.patientId);
+        && (canAccessPatient(resource.data.patientId) || isSelf(resource.data.patientId) || (exists(/databases/$(database)/documents/medications/$(resource.data.medicationId)) && get(/databases/$(database)/documents/medications/$(resource.data.medicationId)).data.createdBy == uid()));
 
       allow create: if isAuthed()
         && request.resource.data.patientId is string
-        && canAccessPatient(request.resource.data.patientId)
+        && (canAccessPatient(request.resource.data.patientId) || isSelf(request.resource.data.patientId) || (exists(/databases/$(database)/documents/medications/$(request.resource.data.medicationId)) && get(/databases/$(database)/documents/medications/$(request.resource.data.medicationId)).data.createdBy == uid()))
         && request.resource.data.snoozeCount == 0;
 
       allow update: if isAuthed()
         && resource != null
-        && canAccessPatient(resource.data.patientId)
+        && (canAccessPatient(resource.data.patientId) || isSelf(resource.data.patientId) || (exists(/databases/$(database)/documents/medications/$(resource.data.medicationId)) && get(/databases/$(database)/documents/medications/$(resource.data.medicationId)).data.createdBy == uid()))
         && request.resource.data.patientId == resource.data.patientId
         && resource.data.status != 'taken'
         && resource.data.status != 'missed'

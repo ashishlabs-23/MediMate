@@ -30,7 +30,7 @@ import {
   type Unsubscribe,
   type WithFieldValue,
 } from 'firebase/firestore';
-import { db } from './firebase';
+import { auth, db } from './firebase';
 import type {
   AccessibilityPreferences,
   CareCircleDocument,
@@ -441,11 +441,14 @@ export async function inviteCareCircleMember(
     return;
   }
 
+  const currentUid = typeof auth !== 'undefined' && auth?.currentUser?.uid ? auth.currentUser.uid : null;
+  const initialCaregiverIds = currentUid && currentUid !== patientId ? [currentUid] : [];
+
   await setDoc(ref, {
     id: patientId,
     patientId,
     patientName: patientId === 'patient_ramesh' ? 'Ramesh Sharma' : 'Patient',
-    caregiverIds: [],
+    caregiverIds: initialCaregiverIds,
     members: [member],
     inviteCode: 'MED-7892',
     createdAt: serverTimestamp(),
