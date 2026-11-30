@@ -502,20 +502,6 @@ export function CaregiverDashboard() {
     };
 
     if (existingId) {
-      if (isDemoSession) {
-        updateDemoMedication(existingId, {
-          name: payload.name,
-          dosage: payload.dosage,
-          instructions: payload.instructions,
-          schedule,
-          shape: payload.shape,
-          color: payload.color,
-        });
-        setMedications(getDemoMedications('patient_ramesh'));
-        setDoses(getDemoDoseLogs(date, true));
-        return;
-      }
-
       demoMedMutatedRef.current = true;
       const now = Timestamp.now();
       setMedications((prev) =>
@@ -535,16 +521,22 @@ export function CaregiverDashboard() {
         )
       );
 
-      try {
-        await updateMedication(existingId, {
+      updateDemoMedication(
+        existingId,
+        {
           name: payload.name,
           dosage: payload.dosage,
           instructions: payload.instructions,
           schedule,
           shape: payload.shape,
           color: payload.color,
-        });
-        updateDemoMedication(existingId, {
+        },
+        date
+      );
+      setDoses(getDemoDoseLogs(date, true));
+
+      try {
+        await updateMedication(existingId, {
           name: payload.name,
           dosage: payload.dosage,
           instructions: payload.instructions,
@@ -597,13 +589,6 @@ export function CaregiverDashboard() {
 
   async function handleToggleActive(med: MedicationDocument) {
     const nextActive = !med.active;
-    if (isDemoSession) {
-      toggleDemoMedicationActive(med.id, nextActive);
-      setMedications(getDemoMedications('patient_ramesh'));
-      setDoses(getDemoDoseLogs(date, true));
-      return;
-    }
-
     demoMedMutatedRef.current = true;
 
     setMedications((prev) =>
@@ -611,6 +596,9 @@ export function CaregiverDashboard() {
         m.id === med.id ? { ...m, active: nextActive, updatedAt: Timestamp.now() } : m
       )
     );
+
+    toggleDemoMedicationActive(med.id, nextActive, date);
+    setDoses(getDemoDoseLogs(date, true));
 
     try {
       await setMedicationActive(med.id, nextActive);

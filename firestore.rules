@@ -35,13 +35,6 @@ service cloud.firestore {
       return isSelf(patientId) || isCaregiverFor(patientId);
     }
 
-    function hasValidUsernameClaim() {
-      return request.resource.data.username is string
-        && request.resource.data.username.matches('^[A-Za-z0-9_][A-Za-z0-9_ ]{0,28}[A-Za-z0-9_]$')
-        && existsAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username.lower()))
-        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username.lower())).data.uid == uid();
-    }
-
     // Validates controlled self-join onto care_circles/{patientId} using an active care_invites/{code} doc.
     function isValidCaregiverSelfJoin(patientId) {
       return isAuthed()
@@ -152,7 +145,6 @@ service cloud.firestore {
     // =========================================================================
     match /medications/{medicationId} {
       allow read: if isAuthed()
-        && resource != null
         && (canAccessPatient(resource.data.patientId) || resource.data.createdBy == uid());
 
       allow create: if isAuthed()
@@ -174,17 +166,16 @@ service cloud.firestore {
     // =========================================================================
     match /dose_logs/{doseLogId} {
       allow read: if isAuthed()
-        && resource != null
-        && (canAccessPatient(resource.data.patientId) || isSelf(resource.data.patientId) || (exists(/databases/$(database)/documents/medications/$(resource.data.medicationId)) && get(/databases/$(database)/documents/medications/$(resource.data.medicationId)).data.createdBy == uid()));
+        && canAccessPatient(resource.data.patientId);
 
       allow create: if isAuthed()
         && request.resource.data.patientId is string
-        && (canAccessPatient(request.resource.data.patientId) || isSelf(request.resource.data.patientId) || (exists(/databases/$(database)/documents/medications/$(request.resource.data.medicationId)) && get(/databases/$(database)/documents/medications/$(request.resource.data.medicationId)).data.createdBy == uid()))
+        && canAccessPatient(request.resource.data.patientId)
         && request.resource.data.snoozeCount == 0;
 
       allow update: if isAuthed()
         && resource != null
-        && (canAccessPatient(resource.data.patientId) || isSelf(resource.data.patientId) || (exists(/databases/$(database)/documents/medications/$(resource.data.medicationId)) && get(/databases/$(database)/documents/medications/$(resource.data.medicationId)).data.createdBy == uid()))
+        && canAccessPatient(resource.data.patientId)
         && request.resource.data.patientId == resource.data.patientId
         && resource.data.status != 'taken'
         && resource.data.status != 'missed'

@@ -68,8 +68,13 @@ export function saveDemoMedication(
   return created;
 }
 
-export function toggleDemoMedicationActive(medicationId: string, active: boolean): void {
+export function toggleDemoMedicationActive(
+  medicationId: string,
+  active: boolean,
+  currentDate?: string
+): void {
   const meds = getDemoMedications();
+  const targetMed = meds.find((m) => m.id === medicationId);
   const updated = meds.map((m) =>
     m.id === medicationId ? { ...m, active, updatedAt: Timestamp.now() } : m
   );
@@ -80,14 +85,43 @@ export function toggleDemoMedicationActive(medicationId: string, active: boolean
       // Ignore
     }
   }
+
+  // Synchronize today's dose logs for this paused/resumed medication
+  const date = currentDate || new Date().toISOString().slice(0, 10);
+  if (!active) {
+    // If paused, remove untaken doses for this medication from today's active schedule
+    const doses = getDemoDoseLogs(date, false);
+    const filtered = doses.filter((d) => {
+      const isMatch =
+        d.medicationId === medicationId ||
+        d.medicationId.endsWith(medicationId) ||
+        medicationId.endsWith(d.medicationId) ||
+        (targetMed && d.medicationName.toLowerCase() === targetMed.name.toLowerCase());
+      return !isMatch || d.status === 'taken';
+    });
+    const key = `${DEMO_DOSES_KEY_PREFIX}${date}`;
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(key, JSON.stringify(filtered));
+      } catch {
+        // Ignore
+      }
+    }
+  } else if (targetMed) {
+    // If resumed, re-generate today's doses for this medication
+    generateDemoDosesForMedication({ ...targetMed, active: true }, date);
+  }
+
   notifyDemoSync();
 }
 
 export function updateDemoMedication(
   medicationId: string,
-  patch: Partial<MedicationDocument>
+  patch: Partial<MedicationDocument>,
+  currentDate?: string
 ): void {
   const meds = getDemoMedications();
+  const targetMed = meds.find((m) => m.id === medicationId);
   const updated = meds.map((m) =>
     m.id === medicationId ? { ...m, ...patch, updatedAt: Timestamp.now() } : m
   );
@@ -98,6 +132,133 @@ export function updateDemoMedication(
       // Ignore
     }
   }
+
+  // Find all dates stored in localStorage (and include current/today date)
+  const targetDates = new Set<string>();
+  if (currentDate) targetDates.add(currentDate);
+  const todayStr = new Date().toISOString().slice(0, 10);
+  targetDates.add(todayStr);
+
+  if (typeof localStorage !== 'undefined') {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith(DEMO_DOSES_KEY_PREFIX)) {
+          const datePart = key.replace(DEMO_DOSES_KEY_PREFIX, '');
+          if (datePart) targetDates.add(datePart);
+        }
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  const effectiveMedName = patch.name ?? targetMed?.name ?? '';
+  const effectiveDosage = patch.dosage ?? targetMed?.dosage ?? '';
+  const effectiveInstructions = patch.instructions ?? targetMed?.instructions ?? '';
+  const effectiveColor = patch.color ?? targetMed?.color ?? '#0D9488';
+  const effectiveShape = patch.shape ?? targetMed?.shape ?? 'round';
+  const newTimes = patch.schedule?.times;
+
+  for (const date of targetDates) {
+    const key = `${DEMO_DOSES_KEY_PREFIX}${date}`;
+    const doses = getDemoDoseLogs(date, false);
+    const [y, m, d] = date.split('-').map(Number);
+
+    const isMatch = (dose: DoseLogDocument) =>
+      dose.medicationId === medicationId ||
+      dose.medicationId.endsWith(medicationId) ||
+      medicationId.endsWith(dose.medicationId) ||
+      (targetMed && dose.medicationName.toLowerCase() === targetMed.name.toLowerCase());
+
+    const matchingDoses = doses.filter(isMatch);
+    if (matchingDoses.length === 0 && !newTimes) continue;
+
+    const nonMatchingDoses = doses.filter((dose) => !isMatch(dose));
+    const takenDoses = matchingDoses.filter((dose) => dose.status === 'taken');
+
+    // Update metadata on existing taken doses (preserve historical taken records)
+    const updatedTakenDoses = takenDoses.map((dose) => ({
+      ...dose,
+      medicationName: effectiveMedName || dose.medicationName,
+      dosage: effectiveDosage || dose.dosage,
+      instructions: effectiveInstructions ?? dose.instructions,
+      color: effectiveColor || dose.color,
+      shape: effectiveShape || dose.shape,
+      updatedAt: Timestamp.now(),
+    }));
+
+    let updatedUntakenDoses: DoseLogDocument[] = [];
+
+    if (newTimes && Array.isArray(newTimes)) {
+      // Reconcile times: generate doses for the updated schedule times
+      for (const time of newTimes) {
+        const timeKey = time.replace(':', '');
+        // Check if there is already a taken dose matching this scheduled time
+        const alreadyTaken = updatedTakenDoses.some((td) => {
+          const dateObj = td.scheduledTime.toDate();
+          const hh = String(dateObj.getHours()).padStart(2, '0');
+          const mm = String(dateObj.getMinutes()).padStart(2, '0');
+          return `${hh}:${mm}` === time || `${hh}${mm}` === timeKey || td.id.endsWith(timeKey);
+        });
+
+        if (!alreadyTaken) {
+          const [hour, minute] = time.split(':').map(Number);
+          const scheduledDateTime = new Date(y, m - 1, d, hour, minute, 0);
+          const now = new Date();
+          const isToday = date === todayStr;
+          const isPast = isToday && scheduledDateTime.getTime() <= now.getTime();
+
+          const doseId = `dose_${medicationId}_${date}_${timeKey}`;
+          updatedUntakenDoses.push({
+            id: doseId,
+            patientId: 'patient_ramesh',
+            medicationId,
+            medicationName: effectiveMedName,
+            dosage: effectiveDosage,
+            instructions: effectiveInstructions,
+            color: effectiveColor,
+            shape: effectiveShape,
+            scheduledDate: date,
+            scheduledTime: Timestamp.fromDate(scheduledDateTime),
+            status: isPast ? 'due' : 'scheduled',
+            snoozeCount: 0,
+            snoozedAt: null,
+            snoozeUntil: null,
+            takenAt: null,
+            takenBy: null,
+            createdAt: Timestamp.now(),
+            updatedAt: Timestamp.now(),
+          });
+        }
+      }
+    } else {
+      // If times were not changed, simply update metadata on existing untaken doses
+      const untakenDoses = matchingDoses.filter((dose) => dose.status !== 'taken');
+      updatedUntakenDoses = untakenDoses.map((dose) => ({
+        ...dose,
+        medicationName: effectiveMedName || dose.medicationName,
+        dosage: effectiveDosage || dose.dosage,
+        instructions: effectiveInstructions ?? dose.instructions,
+        color: effectiveColor || dose.color,
+        shape: effectiveShape || dose.shape,
+        updatedAt: Timestamp.now(),
+      }));
+    }
+
+    const allDoses = [...nonMatchingDoses, ...updatedTakenDoses, ...updatedUntakenDoses].sort(
+      (a, b) => a.scheduledTime.toMillis() - b.scheduledTime.toMillis()
+    );
+
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(key, JSON.stringify(allDoses));
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
   notifyDemoSync();
 }
 

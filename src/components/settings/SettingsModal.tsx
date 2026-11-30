@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Bell, BellOff, Contrast, Type, Vibrate, Volume2, X } from 'lucide-react';
 import type { AccessibilityPreferences } from '../../types/firestore';
 import { registerFcmToken } from '../../lib/firebase';
+import { playDueAlertTone, speakReminder } from '../../lib/sound';
 
 export interface SettingsModalProps {
   isOpen: boolean;
@@ -366,8 +367,8 @@ export function SettingsModal({
                   browser tab or installed PWA.
                 </p>
 
-                {notificationStatus === 'default' && (
-                  <div className="pt-1">
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {notificationStatus === 'default' && (
                     <button
                       type="button"
                       disabled={isRequestingPermission}
@@ -379,8 +380,20 @@ export function SettingsModal({
                         ? 'Requesting Permission…'
                         : 'Enable Browser Notifications'}
                     </button>
-                  </div>
-                )}
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playDueAlertTone();
+                      speakReminder('Medication Reminder', '500 mg');
+                      setAnnouncement('Playing test ringtone chime and voice reminder.');
+                    }}
+                    className="min-h-touch min-w-touch min-h-[44px] inline-flex items-center justify-center px-4 py-2 rounded-btn border border-teal-300 bg-white text-teal-900 text-sm font-semibold hover:bg-teal-50 focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors dark:border-teal-700 dark:bg-slate-800 dark:text-teal-200"
+                    aria-label="Test Ringtone Chime & Voice Alert"
+                  >
+                    🔊 Test Ringtone &amp; Voice
+                  </button>
+                </div>
               </div>
             </div>
           </section>
