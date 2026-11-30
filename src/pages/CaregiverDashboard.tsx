@@ -1171,9 +1171,7 @@ export function CaregiverDashboard() {
               >
                 Prescriptions
               </h2>
-              <p className="text-xs text-ink-muted mt-0.5">
-                Stores caregiver-entered prescription schedules. Pausing preserves historical reminder logs.
-              </p>
+
             </div>
             <button
               type="button"
@@ -1206,7 +1204,7 @@ export function CaregiverDashboard() {
                   No prescriptions added yet
                 </h3>
                 <p className="text-sm text-ink-secondary max-w-md mx-auto">
-                  Add {patientName}&apos;s first medication schedule to enable automated daily dose logs, reminders, and caregiver escalation tracking.
+                  Add {patientName}&apos;s first medication schedule to track daily doses and adherence.
                 </p>
               </div>
               <div className="pt-2">

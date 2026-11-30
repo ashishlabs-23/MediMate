@@ -64,6 +64,41 @@ function showNotification(title: string, body: string, tag: string): void {
     });
 }
 
+function syncRemindersToServiceWorker(doses: DoseLogDocument[]): void {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  const now = Date.now();
+  const reminders = doses
+    .filter((d) => (d.status === 'scheduled' || d.status === 'due') && d.scheduledTime)
+    .map((d) => {
+      const scheduledMs = d.scheduledTime.toMillis();
+      if (scheduledMs > now) {
+        return {
+          tag: `due-${d.id}`,
+          title: `💊 Time for ${d.medicationName}`,
+          body: `${d.dosage} — scheduled now. Please confirm taking your medicine.`,
+          targetTimeMs: scheduledMs,
+        };
+      }
+      return null;
+    })
+    .filter(Boolean);
+
+  const payload = { type: 'SCHEDULE_REMINDERS', reminders };
+  try {
+    if (navigator.serviceWorker.controller) {
+      navigator.serviceWorker.controller.postMessage(payload);
+    } else {
+      navigator.serviceWorker.ready
+        .then((reg) => {
+          reg.active?.postMessage(payload);
+        })
+        .catch(() => undefined);
+    }
+  } catch {
+    // Ignore postMessage errors in non-browser/restricted envs
+  }
+}
+
 export type DoseSchedulerPatch = Partial<
   Omit<DoseLogDocument, 'id' | 'patientId' | 'createdAt'>
 >;
@@ -118,6 +153,9 @@ export function useReminderScheduler(
       timers.forEach(clearTimeout);
     }
     activeTimerMap.clear();
+
+    // Sync upcoming doses to background Service Worker for closed-tab/PWA delivery
+    syncRemindersToServiceWorker(doses);
 
     // Don't schedule if no doses or no patientId
     if (!patientId || doses.length === 0) {

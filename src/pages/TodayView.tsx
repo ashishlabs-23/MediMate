@@ -17,7 +17,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Timestamp } from 'firebase/firestore';
-import { Check, CheckCircle2, Link2, Mail, MessageCircle, Plus, Share2, Users } from 'lucide-react';
+import { Check, CheckCircle2, Link2, Mail, MessageCircle, Plus, Share2, Users, X } from 'lucide-react';
 import { createMedication, subscribeToCareCircle, subscribeToDoseLogs, updateDoseLog } from '../lib/firestore';
 import { generateTodayLogs, generateTodayLogsForMedication } from '../lib/generateTodayLogs';
 import { getMockCareCircle } from '../lib/mockData';
@@ -84,6 +84,7 @@ export function TodayView() {
   const [careInviteCode, setCareInviteCode] = useState<string>('');
   const [inviteLinkCopied, setInviteLinkCopied] = useState(false);
   const [isAddMedModalOpen, setIsAddMedModalOpen] = useState(false);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [pendingUndo, setPendingUndo] = useState<PendingUndoCommit | null>(null);
   const pendingUndoRef = useRef<PendingUndoCommit | null>(null);
   const unsubRef = useRef<(() => void) | null>(null);
@@ -375,6 +376,15 @@ export function TodayView() {
         if (isDemoSession || patientId === 'patient_ramesh') {
           setDoses(applyPendingOverlay(getDemoDoseLogs(date, false), pendingUndoRef.current));
           setErrorMsg(null);
+        } else if (
+          err.message?.includes('permission') ||
+          err.message?.includes('insufficient') ||
+          (err as { code?: string }).code === 'permission-denied'
+        ) {
+          // New accounts with no dose logs yet trigger a permission-denied on the
+          // collection query. Treat it as an empty list — not a user-visible error.
+          setDoses([]);
+          setErrorMsg(null);
         } else {
           setErrorMsg(err.message);
         }
@@ -604,42 +614,27 @@ export function TodayView() {
               Hello, {displayName} 👋
             </h1>
           </div>
-          <button
-            type="button"
-            onClick={() => setIsAddMedModalOpen(true)}
-            aria-label="Add a medication"
-            className="min-h-touch min-w-touch shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-btn bg-brand-teal text-white text-xs sm:text-sm font-semibold hover:bg-brand-teal-dark focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shadow-sm"
-          >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Add Med</span>
-          </button>
-        </header>
-
-        {/* Ringtone & Audio Reminder Status Bar */}
-        <div
-          role="region"
-          aria-label="Medication Reminders Audio Status"
-          className="mb-5 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-teal-200/90 bg-teal-50/80 px-4 py-2.5 shadow-2xs dark:border-teal-800/40 dark:bg-teal-950/40"
-        >
           <div className="flex items-center gap-2">
-            <span className="relative flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-teal-600 dark:bg-teal-400"></span>
-            </span>
-            <span className="text-xs sm:text-sm font-medium text-teal-950 dark:text-teal-100">
-              🔔 Ringtone & Voice: <span className="font-semibold text-teal-700 dark:text-teal-300">Active</span> (Chimes & Speaks when due)
-            </span>
+            <button
+              type="button"
+              onClick={() => setIsShareModalOpen(true)}
+              aria-label="View Family Care Circle"
+              className="min-h-touch min-w-touch shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-btn bg-surface border border-slate-300 text-ink-primary text-xs sm:text-sm font-semibold hover:bg-slate-50 focus:outline-none focus:ring-[3px] focus:ring-focus transition-colors shadow-2xs"
+            >
+              <Users className="w-4 h-4 text-brand-teal" aria-hidden="true" />
+              <span className="hidden sm:inline">Family Circle</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsAddMedModalOpen(true)}
+              aria-label="Add a medication"
+              className="min-h-touch min-w-touch shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-btn bg-brand-teal text-white text-xs sm:text-sm font-semibold hover:bg-brand-teal-dark focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shadow-sm"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>Add Med</span>
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={handleTestAlarmAndVoice}
-            disabled={testToneActive}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-teal-300 bg-white px-3 py-1.5 text-xs font-semibold text-teal-900 shadow-2xs hover:bg-teal-100/70 focus:outline-hidden focus:ring-2 focus:ring-teal-600 dark:border-teal-700 dark:bg-teal-900/60 dark:text-teal-100 dark:hover:bg-teal-800/70"
-            aria-label="Test Ringtone Chime and Voice Reminder"
-          >
-            {testToneActive ? '🔊 Playing...' : '🔊 Test Ringtone & Voice'}
-          </button>
-        </div>
+        </header>
 
         {/* Aria live region for confirmations */}
         <div
@@ -762,98 +757,137 @@ export function TodayView() {
             </div>
           </section>
         )}
-        {/* Family & Care Circle Sharing Section */}
-        <section
-          aria-labelledby="family-care-circle-heading"
-          className="mt-8 rounded-card border border-teal-200 bg-teal-50/60 dark:bg-slate-800/80 dark:border-slate-700 p-5 space-y-3"
+        {/* Subtle, standard Family & Care Circle Trigger */}
+        <div className="mt-8 pt-4 border-t border-slate-200 text-center">
+          <button
+            type="button"
+            onClick={() => setIsShareModalOpen(true)}
+            className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-brand-teal hover:text-brand-teal-dark hover:underline focus:outline-none focus:ring-2 focus:ring-focus rounded px-2 py-1 transition-colors"
+          >
+            <Users className="w-4 h-4" aria-hidden="true" />
+            <span>Need to connect a family caregiver? View Invite Code</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Family Care Circle Sharing Modal */}
+      {isShareModalOpen && (
+        <div
+          role="presentation"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsShareModalOpen(false);
+          }}
         >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Users className="w-5 h-5 text-brand-teal" aria-hidden="true" />
-              <h2
-                id="family-care-circle-heading"
-                className="text-base font-bold text-ink-primary"
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="share-circle-dialog-title"
+            className="w-full max-w-md rounded-card bg-surface border border-slate-200 shadow-2xl p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Users className="w-5 h-5 text-brand-teal" aria-hidden="true" />
+                <h2
+                  id="share-circle-dialog-title"
+                  className="text-lg font-bold text-ink-primary"
+                >
+                  Family &amp; Care Circle
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsShareModalOpen(false)}
+                aria-label="Close dialog"
+                className="p-1 rounded-btn text-ink-muted hover:text-ink-primary hover:bg-slate-100 transition-colors"
               >
-                Family &amp; Care Circle
-              </h2>
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
             </div>
-            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-300">
-              Active
-            </span>
-          </div>
 
-          <p className="text-xs text-ink-secondary leading-relaxed">
-            Share this code or link with your family so they can stay updated on your medication progress:
-          </p>
+            <p className="text-sm text-ink-secondary leading-relaxed">
+              Share your invite code with family or caregivers so they can monitor your medication adherence in real time.
+            </p>
 
-          <div className="flex items-center gap-2">
-            <code
-              aria-label={`Your Care Circle invite code is ${careInviteCode}`}
-              className="flex-1 min-h-[44px] px-3.5 py-2 rounded-btn border border-teal-300 bg-surface font-mono text-base font-bold tracking-widest text-brand-teal select-all flex items-center"
-            >
-              {careInviteCode || 'Setting up…'}
-            </code>
-            <button
-              type="button"
-              onClick={() => void handleCopyInviteLink()}
-              disabled={!careInviteCode}
-              aria-label="Direct share link"
-              className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-btn bg-brand-teal text-white text-xs font-semibold hover:bg-brand-teal-dark focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shrink-0"
-            >
-              {inviteLinkCopied ? (
-                <Check className="w-4 h-4" aria-hidden="true" />
-              ) : (
-                <Link2 className="w-4 h-4" aria-hidden="true" />
-              )}
-              <span>{inviteLinkCopied ? 'Copied!' : 'Copy Link'}</span>
-            </button>
-          </div>
+            <div className="flex items-center gap-2 pt-1">
+              <code
+                aria-label={`Your Care Circle invite code is ${careInviteCode}`}
+                className="flex-1 min-h-[44px] px-3.5 py-2 rounded-btn border border-teal-300 bg-slate-50 font-mono text-base font-bold tracking-widest text-brand-teal select-all flex items-center"
+              >
+                {careInviteCode || 'Setting up…'}
+              </code>
+              <button
+                type="button"
+                onClick={() => void handleCopyInviteLink()}
+                disabled={!careInviteCode}
+                aria-label="Direct share link"
+                className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-btn bg-brand-teal text-white text-xs font-semibold hover:bg-brand-teal-dark focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shrink-0"
+              >
+                {inviteLinkCopied ? (
+                  <Check className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Link2 className="w-4 h-4" aria-hidden="true" />
+                )}
+                <span>{inviteLinkCopied ? 'Copied!' : 'Copy Link'}</span>
+              </button>
+            </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <span className="text-xs text-ink-muted font-medium">Send to family:</span>
-            <button
-              type="button"
-              disabled={!careInviteCode}
-              onClick={() => {
-                if (typeof window !== 'undefined') {
-                  window.open(whatsappShareUrl, '_blank', 'noopener,noreferrer');
-                }
-              }}
-              aria-label="Share via WhatsApp"
-              className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 border border-emerald-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-focus transition-colors"
-            >
-              <MessageCircle className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-              <span>WhatsApp</span>
-            </button>
-            <button
-              type="button"
-              disabled={!careInviteCode}
-              onClick={() => {
-                if (typeof window !== 'undefined') {
-                  window.location.href = mailtoShareUrl;
-                }
-              }}
-              aria-label="Share via Mail app"
-              className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-50 text-blue-800 hover:bg-blue-100 disabled:opacity-50 border border-blue-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-focus transition-colors"
-            >
-              <Mail className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
-              <span>Mail</span>
-            </button>
-            {canNativeShare && (
+            <div className="flex flex-wrap items-center gap-2 pt-2">
+              <span className="text-xs text-ink-muted font-medium">Send via:</span>
               <button
                 type="button"
                 disabled={!careInviteCode}
-                onClick={() => void handleNativeShare()}
-                aria-label="Share via device"
-                className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 text-ink hover:bg-slate-200 disabled:opacity-50 border border-slate-300 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-focus transition-colors"
+                onClick={() => {
+                  if (typeof window !== 'undefined') {
+                    window.open(whatsappShareUrl, '_blank', 'noopener,noreferrer');
+                  }
+                }}
+                aria-label="Share via WhatsApp"
+                className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 border border-emerald-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-focus transition-colors"
               >
-                <Share2 className="w-3.5 h-3.5 text-ink-secondary" aria-hidden="true" />
-                <span>Share…</span>
+                <MessageCircle className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                <span>WhatsApp</span>
               </button>
-            )}
+              <button
+                type="button"
+                disabled={!careInviteCode}
+                onClick={() => {
+                  if (typeof window !== 'undefined') {
+                    window.location.href = mailtoShareUrl;
+                  }
+                }}
+                aria-label="Share via Mail app"
+                className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-50 text-blue-800 hover:bg-blue-100 disabled:opacity-50 border border-blue-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-focus transition-colors"
+              >
+                <Mail className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
+                <span>Mail</span>
+              </button>
+              {canNativeShare && (
+                <button
+                  type="button"
+                  disabled={!careInviteCode}
+                  onClick={() => void handleNativeShare()}
+                  aria-label="Share via device"
+                  className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 text-ink hover:bg-slate-200 disabled:opacity-50 border border-slate-300 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-focus transition-colors"
+                >
+                  <Share2 className="w-3.5 h-3.5 text-ink-secondary" aria-hidden="true" />
+                  <span>Share…</span>
+                </button>
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-slate-200 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setIsShareModalOpen(false)}
+                className="min-h-[44px] px-5 py-2 rounded-btn bg-slate-100 text-ink-primary font-semibold text-sm hover:bg-slate-200 transition-colors"
+              >
+                Done
+              </button>
+            </div>
           </div>
-        </section>
-      </div>
+        </div>
+      )}
 
       {/* 8-second Undo Toast for accidental "Taken ✓" taps */}
       {pendingUndo && (

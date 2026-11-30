@@ -480,7 +480,15 @@ export function SettingsModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-slate-200 flex justify-end">
+        <div className="px-6 py-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <a
+            href="/#how-it-works"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs sm:text-sm font-semibold text-brand-teal hover:underline inline-flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-focus rounded"
+          >
+            <span>Learn How MediMate Works ↗</span>
+          </a>
           <button
             type="button"
             onClick={onClose}

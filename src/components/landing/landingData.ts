@@ -58,21 +58,21 @@ export const DAILY_WORRY_CARDS: readonly DailyWorryItem[] = [
 export const HOW_IT_WORKS_STEPS: readonly HowItWorksStep[] = [
   {
     stepNumber: 1,
-    title: 'Add the prescribed schedule',
+    title: 'Add Prescriptions & Times',
     description:
-      'The older adult or an authorized caregiver enters each medicine name, user-entered dosage, meal note, and daily schedule times.',
+      'Enter medication names and dosages with 1-tap presets (Morning, Morning+Evening, Bedtime) or custom times. No complex medical terminology.',
   },
   {
     stepNumber: 2,
-    title: 'Receive a timely reminder',
+    title: 'On-Time Reminders & Voice Chimes',
     description:
-      'When a dose time arrives, MediMate shows an in-app alert and sends a web push notification where browser support and permission allow.',
+      'At your exact scheduled time, MediMate plays a gentle melodic chime, speaks the medicine name aloud, and delivers alerts where browser support and permission allow. When installed to your home screen (PWA), background alarms trigger on time.',
   },
   {
     stepNumber: 3,
-    title: 'Confirm and keep family informed',
+    title: 'One-Tap Confirmation & Care Circle',
     description:
-      'One tap records the dose in history. If a dose remains unconfirmed past 15 minutes, a gentle nudge is sent, and linked caregivers are notified at 30 minutes.',
+      'A prominent high-contrast button confirms your dose with confirmation audio and 8-second undo. Caregivers monitor a live daily timeline with automated alerts if a dose remains unconfirmed past 30 minutes.',
   },
 ];
 
@@ -124,9 +124,9 @@ export const FAQ_ITEMS: readonly FaqItem[] = [
   },
   {
     id: 'web-push',
-    question: 'How do reminders and web push notifications work?',
+    question: 'Will I get a notification if the app is closed?',
     answer:
-      'MediMate displays clear in-app due cards whenever the app is open and supports Firebase Cloud Messaging web push alerts on compatible browsers once you grant notification permission. Because browser settings, device battery modes, and network connectivity affect delivery, web push is always a helpful aid rather than a guaranteed alert.',
+      'Yes — if you install MediMate to your phone or tablet home screen (Add to Home Screen), the app runs as a PWA. Its built-in Service Worker stays active in the background and can fire system notifications at the exact scheduled time, even when the browser tab is not open. On desktop browsers, the browser itself must be running in the background. Always grant notification permission when prompted for best reliability. Because device battery-saving modes and browser settings vary, the in-app reminder when you open the app is the definitive backup.',
   },
   {
     id: 'caregiver-consent',

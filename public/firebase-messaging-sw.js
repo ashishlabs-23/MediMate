@@ -184,3 +184,47 @@ self.addEventListener('notificationclick', (event) => {
       })
   );
 });
+
+// ── Background Scheduled Reminders ───────────────────────────────────────────
+// Holds active background alarm timers when browser is backgrounded / PWA active.
+const activeAlarms = new Map();
+
+self.addEventListener('message', (event) => {
+  const data = event.data;
+  if (!data || typeof data !== 'object') return;
+
+  if (data.type === 'SCHEDULE_REMINDERS' && Array.isArray(data.reminders)) {
+    // Clear existing alarms
+    for (const timerId of activeAlarms.values()) {
+      clearTimeout(timerId);
+    }
+    activeAlarms.clear();
+
+    const now = Date.now();
+    for (const rem of data.reminders) {
+      const delay = rem.targetTimeMs - now;
+      if (delay > 0) {
+        const timerId = setTimeout(() => {
+          activeAlarms.delete(rem.tag);
+          self.registration.showNotification(rem.title, {
+            body: rem.body,
+            icon: '/icons/icon-192.png',
+            badge: '/icons/icon-192.png',
+            tag: rem.tag,
+            requireInteraction: true,
+            vibrate: [200, 100, 200],
+            data: { url: '/app/today' },
+          });
+        }, delay);
+        activeAlarms.set(rem.tag, timerId);
+      }
+    }
+  }
+
+  if (data.type === 'CANCEL_REMINDER' && data.tag) {
+    if (activeAlarms.has(data.tag)) {
+      clearTimeout(activeAlarms.get(data.tag));
+      activeAlarms.delete(data.tag);
+    }
+  }
+});
