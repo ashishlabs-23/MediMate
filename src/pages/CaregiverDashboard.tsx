@@ -18,6 +18,7 @@ import {
   createMedication,
   getDoseLogsForDateRange,
   inviteCareCircleMember,
+  reconcileDoseLogsAfterEdit,
   setMedicationActive,
   subscribeToCareCircle,
   subscribeToDoseLogs,
@@ -544,6 +545,15 @@ export function CaregiverDashboard() {
           shape: payload.shape,
           color: payload.color,
         });
+        // Reconcile today's Firestore dose logs so the timeline reflects the new schedule times.
+        await reconcileDoseLogsAfterEdit(existingId, patientId, date, {
+          name: payload.name,
+          dosage: payload.dosage,
+          instructions: payload.instructions,
+          color: payload.color,
+          shape: payload.shape,
+          newTimes: payload.times,
+        }).catch((err) => console.warn('Dose log reconcile notice:', err));
       } catch (err) {
         console.warn('Medication update notice (offline/demo mode):', err);
       }

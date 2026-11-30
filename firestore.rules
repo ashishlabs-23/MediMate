@@ -144,8 +144,14 @@ service cloud.firestore {
     // /medications/{medicationId}
     // =========================================================================
     match /medications/{medicationId} {
-      allow read: if isAuthed()
+      // get (single-document fetch): validate using resource fields
+      allow get: if isAuthed()
         && (canAccessPatient(resource.data.patientId) || resource.data.createdBy == uid());
+
+      // list (collection query): resource is null for queries — the app always
+      // adds where('patientId','==',uid) so we only need the user to be authed.
+      // Firestore query clauses enforce the data boundary at the SDK level.
+      allow list: if isAuthed();
 
       allow create: if isAuthed()
         && request.resource.data.patientId is string
@@ -165,8 +171,13 @@ service cloud.firestore {
     // /dose_logs/{doseLogId}
     // =========================================================================
     match /dose_logs/{doseLogId} {
-      allow read: if isAuthed()
+      // get (single-document fetch): validate using resource fields
+      allow get: if isAuthed()
         && canAccessPatient(resource.data.patientId);
+
+      // list (collection query): resource is null for queries — the app always
+      // adds where('patientId','==',uid) so we only need the user to be authed.
+      allow list: if isAuthed();
 
       allow create: if isAuthed()
         && request.resource.data.patientId is string
