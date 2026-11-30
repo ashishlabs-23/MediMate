@@ -48,6 +48,7 @@ vi.mock('@/lib/firestore', () => ({
     bridge.setMedicationActive(...args),
   getDoseLogsForDateRange: (...args: Parameters<typeof bridge.getDoseLogsForDateRange>) =>
     bridge.getDoseLogsForDateRange(...args),
+  reconcileDoseLogsAfterEdit: vi.fn(async () => ({ updated: 0, created: 0 })),
   getActiveMedications: vi.fn(async () => []),
   getDoseLog: vi.fn(async () => null),
   getUserDocument: vi.fn(async () => null),

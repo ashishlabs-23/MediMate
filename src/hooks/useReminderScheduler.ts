@@ -21,6 +21,7 @@
 
 import { useEffect, useRef } from 'react';
 import { getDoseLog, updateDoseLog } from '../lib/firestore';
+import { registerFcmToken } from '../lib/firebase';
 import { GENTLE_REMINDER_OFFSET_MS, ESCALATION_OFFSET_MS, SNOOZE_DURATION_MS } from '../domain/intervals';
 import { playDueAlertTone, speakReminder } from '../lib/sound';
 import type { DoseLogDocument } from '../types/firestore';
@@ -28,13 +29,21 @@ import type { DoseLogDocument } from '../types/firestore';
 // Notification permission is requested once and remembered.
 let notificationPermissionRequested = false;
 
-async function ensureNotificationPermission(): Promise<boolean> {
+async function ensureNotificationPermission(patientId?: string): Promise<boolean> {
   if (!('Notification' in window)) return false;
-  if (Notification.permission === 'granted') return true;
+  if (Notification.permission === 'granted') {
+    if (patientId) {
+      void registerFcmToken(patientId).catch(() => null);
+    }
+    return true;
+  }
   if (Notification.permission === 'denied') return false;
   if (notificationPermissionRequested) return false;
   notificationPermissionRequested = true;
   const result = await Notification.requestPermission();
+  if (result === 'granted' && patientId) {
+    void registerFcmToken(patientId).catch(() => null);
+  }
   return result === 'granted';
 }
 
@@ -164,8 +173,8 @@ export function useReminderScheduler(
       };
     }
 
-    // Request notification permission on first dose load
-    void ensureNotificationPermission();
+    // Request notification permission on first dose load and register FCM token
+    void ensureNotificationPermission(patientId);
 
     const readLatestDose = async (doseId: string): Promise<DoseLogDocument | null> => {
       if (isDemoSessionRef.current) {

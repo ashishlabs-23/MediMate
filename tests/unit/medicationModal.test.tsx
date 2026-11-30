@@ -47,6 +47,7 @@ vi.mock('../../src/lib/firestore', () => ({
   createMedication: (...args: unknown[]) => mockCreateMedication(...args),
   updateMedication: (...args: unknown[]) => mockUpdateMedication(...args),
   setMedicationActive: (...args: unknown[]) => mockSetMedicationActive(...args),
+  reconcileDoseLogsAfterEdit: vi.fn().mockResolvedValue({ updated: 0, created: 0 }),
 }));
 
 vi.mock('../../src/lib/generateTodayLogs', () => ({

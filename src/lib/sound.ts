@@ -33,6 +33,30 @@ function safeCloseAudioContext(ctx: AudioContext): void {
   }
 }
 
+// Auto-unlock Web Audio on first user gesture to defeat browser autoplay restrictions
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  const unlockAudio = () => {
+    const Ctor = resolveAudioContextConstructor();
+    if (Ctor) {
+      try {
+        const dummyCtx = new Ctor();
+        if (dummyCtx.state === 'suspended') {
+          void dummyCtx.resume().catch(() => undefined);
+        }
+        void dummyCtx.close().catch(() => undefined);
+      } catch {
+        // Ignore in restricted environments
+      }
+    }
+    document.removeEventListener('click', unlockAudio);
+    document.removeEventListener('keydown', unlockAudio);
+    document.removeEventListener('touchstart', unlockAudio);
+  };
+  document.addEventListener('click', unlockAudio, { passive: true, once: true });
+  document.addEventListener('keydown', unlockAudio, { passive: true, once: true });
+  document.addEventListener('touchstart', unlockAudio, { passive: true, once: true });
+}
+
 /**
  * Plays a gentle two-tone sine chime (440Hz -> 520Hz) when a dose is confirmed.
  * Safe no-op if Web Audio API is unavailable or autoplay is blocked.
