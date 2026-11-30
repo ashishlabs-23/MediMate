@@ -26,6 +26,7 @@ import { auth } from '../../lib/firebase';
 import {
   getUserDocument,
   saveUserProfileWithUsername,
+  upsertUserDocument,
 } from '../../lib/firestore';
 import { useAuthContext } from '../../contexts/AuthContext';
 import type { UserDocument, UserRole } from '../../types/firestore';
@@ -477,14 +478,27 @@ export function LoginScreen() {
     setIsSubmitting(true);
 
     try {
-      setPendingGoogleUser(null);
-      navigate('/complete-profile', {
-        replace: true,
-        state: {
-          onboardingRole: chosenRole,
-          ...(safeRedirectTo ? { redirectTo: safeRedirectTo } : {}),
+      const targetUser = pendingGoogleUser;
+      await upsertUserDocument(targetUser.uid, {
+        uid: targetUser.uid,
+        email: targetUser.email ?? '',
+        displayName:
+          targetUser.displayName ||
+          (chosenRole === 'caregiver' ? 'Caregiver' : chosenRole === 'dual' ? 'Dual User' : 'Older Adult'),
+        role: chosenRole,
+        timezone: resolveBrowserTimezone(),
+        fcmTokens: [],
+        accessibilityPreferences: {
+          highContrast: false,
+          largeText: true,
+          hapticFeedback: true,
+          soundEnabled: true,
         },
       });
+      await refreshUserProfile?.();
+      setPendingGoogleUser(null);
+      const targetRoute = safeRedirectTo ?? (chosenRole === 'caregiver' ? '/app/caregiver' : '/app/today');
+      navigate(targetRoute, { replace: true });
     } catch (err: unknown) {
       const msg =
         err instanceof Error && err.message

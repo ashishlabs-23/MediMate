@@ -570,12 +570,15 @@ describe('LoginScreen', () => {
       );
     });
 
-    expect(mockUpsertUserDocument).not.toHaveBeenCalled();
-    expect(refreshUserProfile).not.toHaveBeenCalled();
-    expect(screen.getByTestId('route-complete-profile')).toHaveAttribute(
-      'data-onboarding-role',
-      'caregiver'
+    expect(mockUpsertUserDocument).toHaveBeenCalledWith(
+      'google-first-1',
+      expect.objectContaining({
+        uid: 'google-first-1',
+        role: 'caregiver',
+      })
     );
+    expect(refreshUserProfile).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('route-caregiver')).toBeInTheDocument();
   });
 
   it('passes Dual User selection from first-time Google confirmation to profile setup', async () => {
@@ -600,10 +603,14 @@ describe('LoginScreen', () => {
       fireEvent.click(within(confirmBox).getByRole('button', { name: 'Continue as Dual User' }));
     });
 
-    expect(screen.getByTestId('route-complete-profile')).toHaveAttribute(
-      'data-onboarding-role',
-      'dual'
+    expect(mockUpsertUserDocument).toHaveBeenCalledWith(
+      'google-dual-first-1',
+      expect.objectContaining({
+        uid: 'google-dual-first-1',
+        role: 'dual',
+      })
     );
+    expect(screen.getByTestId('route-today')).toBeInTheDocument();
   });
 
   it('handles Google popup error codes, silent cancellations, popup-blocked redirect fallback, and mount getRedirectResult', async () => {
@@ -798,13 +805,10 @@ describe('LoginScreen', () => {
       name: 'Continue as Older Adult',
     });
     fireEvent.click(continueBtn);
-    expect(mockUpsertUserDocument).not.toHaveBeenCalled();
+    expect(mockUpsertUserDocument).toHaveBeenCalledTimes(1);
     expect(mockFirebaseSignOut).not.toHaveBeenCalled();
     await waitFor(() => {
-      expect(screen.getByTestId('route-complete-profile')).toHaveAttribute(
-        'data-onboarding-role',
-        'elderly'
-      );
+      expect(screen.getByTestId('route-today')).toBeInTheDocument();
     });
 
     // 4. Synchronous double submit on Forgot Password form

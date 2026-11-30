@@ -35,9 +35,7 @@ import {
 } from '../lib/generateTodayLogs';
 import {
   getMockCareCircle,
-  getMockDoses,
   getMockDoseLogsForRange,
-  getMockMedications,
 } from '../lib/mockData';
 import { StatusChip } from '../components/dose/StatusChip';
 import { PillMarker } from '../components/dose/PillMarker';
@@ -116,53 +114,6 @@ function formatScheduleSummary(schedule: MedicationSchedule): string {
   return `${timesText} · ${daysText || 'Specific days'}`;
 }
 
-function buildLocalDoseLogsForToday(
-  med: MedicationDocument,
-  dateStr: string
-): DoseLogDocument[] {
-  if (!med.active) return [];
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const dayOfWeek = new Date(y, m - 1, d).getDay();
-  if (med.schedule.startDate > dateStr) return [];
-  if (med.schedule.endDate && med.schedule.endDate < dateStr) return [];
-  if (
-    med.schedule.frequency === 'specific_days' &&
-    (!med.schedule.daysOfWeek || !med.schedule.daysOfWeek.includes(dayOfWeek))
-  ) {
-    return [];
-  }
-
-  const now = Timestamp.now();
-  return med.schedule.times.map((timeStr) => {
-    const [hh, mm] = timeStr.split(':').map(Number);
-    const scheduledTime = new Date(y, m - 1, d, hh, mm, 0, 0);
-    return {
-      id: `${med.patientId}_${med.id}_${dateStr}_${timeStr.replace(':', '')}`,
-      patientId: med.patientId,
-      medicationId: med.id,
-      medicationName: med.name,
-      dosage: med.dosage,
-      instructions: med.instructions,
-      color: med.color,
-      shape: med.shape,
-      scheduledDate: dateStr,
-      scheduledTime: Timestamp.fromDate(scheduledTime),
-      status: 'scheduled',
-      snoozeCount: 0,
-      snoozedAt: null,
-      snoozeUntil: null,
-      takenAt: null,
-      takenBy: null,
-      escalatedAt: null,
-      missedAt: null,
-      followUpSent: false,
-      escalationAlertSent: false,
-      createdAt: now,
-      updatedAt: now,
-    };
-  });
-}
-
 export function CaregiverDashboard() {
   const { userProfile, firebaseUser, isDemo } = useAuthContext();
   const [doses, setDoses] = useState<DoseLogDocument[]>([]);
@@ -222,9 +173,9 @@ export function CaregiverDashboard() {
         // Ignore parsing/storage errors
       }
     }
-    if (incomingCode && !inviteCodeInput) {
+    if (incomingCode) {
       const clean = incomingCode.trim().toUpperCase();
-      setInviteCodeInput(clean);
+      setInviteCodeInput((prev) => prev || clean);
       const inputEl = document.getElementById('invite-code-input');
       if (inputEl) {
         inputEl.focus();

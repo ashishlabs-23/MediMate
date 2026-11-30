@@ -134,6 +134,7 @@ export function makeUserProfile(
     uid: overrides.uid ?? defaultUid,
     email: overrides.email ?? `${defaultUid}@medimate.local`,
     displayName: overrides.displayName ?? defaultName,
+    username: overrides.username ?? (overrides.username === null ? undefined : defaultUid),
     role,
     timezone: overrides.timezone ?? 'Asia/Kolkata',
     fcmTokens: overrides.fcmTokens ?? [],

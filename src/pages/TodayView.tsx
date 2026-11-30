@@ -20,7 +20,7 @@ import { Timestamp } from 'firebase/firestore';
 import { Check, CheckCircle2, Link2, Mail, MessageCircle, Plus, Share2, Users } from 'lucide-react';
 import { createMedication, subscribeToCareCircle, subscribeToDoseLogs, updateDoseLog } from '../lib/firestore';
 import { generateTodayLogs, generateTodayLogsForMedication } from '../lib/generateTodayLogs';
-import { getMockCareCircle, getMockDoses } from '../lib/mockData';
+import { getMockCareCircle } from '../lib/mockData';
 import {
   DEMO_SYNC_EVENT,
   getDemoDoseLogs,
@@ -107,7 +107,7 @@ export function TodayView() {
   // Fetch or subscribe to care circle invite code
   useEffect(() => {
     if (!effectivePatientId) return;
-    if (isDemoSession || effectivePatientId === 'patient_ramesh') {
+    if (isDemoSession) {
       const demo = getMockCareCircle('patient_ramesh');
       setCareInviteCode(demo.inviteCode || 'MED-7892');
       return;
@@ -193,7 +193,7 @@ export function TodayView() {
         endDate: null,
       };
 
-      if (isDemoSession || effectivePatientId === 'patient_ramesh') {
+      if (isDemoSession) {
         saveDemoMedication(
           {
             patientId: effectivePatientId,
@@ -236,7 +236,7 @@ export function TodayView() {
 
   const commitDoseUpdate = useCallback(
     (doseId: string, patch: DoseUpdatePatch) => {
-      if (isDemoSession || effectivePatientId === 'patient_ramesh') {
+      if (isDemoSession) {
         updateDemoDoseLog(date, doseId, patch);
         return Promise.resolve();
       }
@@ -244,7 +244,7 @@ export function TodayView() {
         console.warn('Backend update notice (offline/demo mode):', err);
       });
     },
-    [isDemoSession, effectivePatientId, date]
+    [isDemoSession, date]
   );
 
   const flushPendingUndo = useCallback(
@@ -353,13 +353,13 @@ export function TodayView() {
 
   // Reactive cross-view sync for demo sessions (e.g. caregiver Priya adds/edits medicine)
   useEffect(() => {
-    if (!isDemoSession && effectivePatientId !== 'patient_ramesh') return;
+    if (!isDemoSession) return;
     const handleSync = () => {
       setDoses(applyPendingOverlay(getDemoDoseLogs(date, false), pendingUndoRef.current));
     };
     window.addEventListener(DEMO_SYNC_EVENT, handleSync);
     return () => window.removeEventListener(DEMO_SYNC_EVENT, handleSync);
-  }, [isDemoSession, effectivePatientId, date]);
+  }, [isDemoSession, date]);
 
   const handleTaken = useCallback(
     async (doseId: string) => {
@@ -457,7 +457,14 @@ export function TodayView() {
       pendingUndoRef.current = entry;
       setPendingUndo(entry);
     },
-    [commitDoseUpdate, doses, effectivePatientId, flushPendingUndo, userProfile?.accessibilityPreferences?.soundEnabled]
+    [
+      commitDoseUpdate,
+      doses,
+      effectivePatientId,
+      flushPendingUndo,
+      userProfile?.accessibilityPreferences?.soundEnabled,
+      userProfile?.accessibilityPreferences?.hapticFeedback,
+    ]
   );
 
   const handleUndo = useCallback(() => {
@@ -537,7 +544,7 @@ export function TodayView() {
         }
       }
     },
-    [doses, isDemoSession]
+    [doses, isDemoSession, userProfile?.accessibilityPreferences?.hapticFeedback]
   );
 
   // Find next dose that is due or upcoming (not taken/missed)

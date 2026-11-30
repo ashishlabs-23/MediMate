@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '@/contexts/AuthContext';
@@ -31,6 +31,7 @@ vi.mock('firebase/auth', () => {
     signInWithRedirect: (...args: unknown[]) => signInWithRedirectMock(...args),
     getRedirectResult: (...args: unknown[]) => getRedirectResultMock(...args),
     updateProfile: vi.fn(async () => {}),
+    sendEmailVerification: vi.fn(async () => {}),
     signOut: (...args: unknown[]) => firebaseSignOutMock(...args),
     sendPasswordResetEmail: (...args: unknown[]) => sendPasswordResetEmailMock(...args),
     GoogleAuthProvider: MockGoogleAuthProvider,
@@ -51,6 +52,9 @@ vi.mock('@/lib/firebase', () => ({
 vi.mock('@/lib/firestore', () => ({
   getUserDocument: (...args: unknown[]) => getUserDocumentMock(...args),
   upsertUserDocument: (...args: unknown[]) => upsertUserDocumentMock(...args),
+  saveUserProfileWithUsername: async (_uid: string, _username: string, profile: Record<string, unknown>) => {
+    await upsertUserDocumentMock(_uid, profile);
+  },
   updateUserAccessibilityPreferences: vi.fn(async () => {}),
 }));
 
@@ -153,11 +157,11 @@ describe('Tier 1 — F21: Auth UX, Google Sign-In, Forgot Password & Trial Mode 
     });
 
     // If M2 role-confirmation step is active, confirm as Family Caregiver
-    const confirmStep = screen.queryByTestId('google-role-confirmation');
+    const confirmStep = await screen.findByTestId('google-role-confirmation').catch(() => null);
     if (confirmStep) {
-      fireEvent.click(screen.getByRole('radio', { name: /family caregiver/i }));
+      fireEvent.click(within(confirmStep).getByRole('radio', { name: /family caregiver/i }));
       await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /continue as family caregiver/i }));
+        fireEvent.click(within(confirmStep).getByRole('button', { name: /continue as family caregiver/i }));
       });
     }
 
@@ -233,8 +237,8 @@ describe('Tier 1 — F21: Auth UX, Google Sign-In, Forgot Password & Trial Mode 
       fireEvent.change(screen.getByLabelText(/email address/i), {
         target: { value: 'tz1@example.com' },
       });
-      fireEvent.change(screen.getByLabelText(/password/i), {
-        target: { value: 'secret123' },
+      fireEvent.change(screen.getByLabelText(/^password$/i), {
+        target: { value: 'Secret123!' },
       });
 
       await act(async () => {
@@ -264,8 +268,9 @@ describe('Tier 1 — F21: Auth UX, Google Sign-In, Forgot Password & Trial Mode 
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: /continue with google/i }));
       });
+      const continueElderlyBtn = await screen.findByRole('button', { name: /continue as older adult/i });
       await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /continue as older adult/i }));
+        fireEvent.click(continueElderlyBtn);
       });
 
       await waitFor(() => {

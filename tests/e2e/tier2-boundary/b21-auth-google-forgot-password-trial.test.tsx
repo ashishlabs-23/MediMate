@@ -30,6 +30,7 @@ vi.mock('firebase/auth', () => {
     signInWithRedirect: (...args: unknown[]) => signInWithRedirectMock(...args),
     getRedirectResult: (...args: unknown[]) => getRedirectResultMock(...args),
     updateProfile: vi.fn(async () => {}),
+    sendEmailVerification: vi.fn(async () => {}),
     signOut: (...args: unknown[]) => firebaseSignOutMock(...args),
     sendPasswordResetEmail: (...args: unknown[]) => sendPasswordResetEmailMock(...args),
     GoogleAuthProvider: MockGoogleAuthProvider,
@@ -50,6 +51,9 @@ vi.mock('@/lib/firebase', () => ({
 vi.mock('@/lib/firestore', () => ({
   getUserDocument: (...args: unknown[]) => getUserDocumentMock(...args),
   upsertUserDocument: (...args: unknown[]) => upsertUserDocumentMock(...args),
+  saveUserProfileWithUsername: async (_uid: string, _username: string, profile: Record<string, unknown>) => {
+    await upsertUserDocumentMock(_uid, profile);
+  },
   updateUserAccessibilityPreferences: vi.fn(async () => {}),
 }));
 

@@ -18,7 +18,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeMode>(() => {
     try {
       return (localStorage.getItem('medimate_theme') as ThemeMode) || 'system';
-    } catch { return 'system'; }
+    } catch {
+      return 'system';
+    }
   });
 
   const getSystemTheme = (): 'light' | 'dark' => {
@@ -26,7 +28,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
         return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       }
-    } catch {}
+    } catch {
+      // Fallback to light theme if matchMedia is unavailable
+    }
     return 'light';
   };
 
@@ -41,7 +45,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     root.classList.remove('dark', 'light');
     root.classList.add(resolved);
     root.setAttribute('data-theme', resolved);
-    try { localStorage.setItem('medimate_theme', theme); } catch {}
+    try {
+      localStorage.setItem('medimate_theme', theme);
+    } catch {
+      // Storage unavailable or quota exceeded
+    }
   }, [theme]);
 
   useEffect(() => {
@@ -61,11 +69,19 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       if (typeof mq.addEventListener === 'function') {
         mq.addEventListener('change', handler);
         cleanup = () => mq.removeEventListener('change', handler);
-      } else if (typeof (mq as any).addListener === 'function') {
-        (mq as any).addListener(handler);
-        cleanup = () => (mq as any).removeListener(handler);
+      } else {
+        const legacyMq = mq as unknown as {
+          addListener?: (cb: () => void) => void;
+          removeListener?: (cb: () => void) => void;
+        };
+        if (typeof legacyMq.addListener === 'function') {
+          legacyMq.addListener(handler);
+          cleanup = () => legacyMq.removeListener?.(handler);
+        }
       }
-    } catch {}
+    } catch {
+      // Media query listener not supported
+    }
     return cleanup;
   }, [theme]);
 

@@ -83,6 +83,8 @@ vi.mock('@/lib/generateTodayLogs', () => ({
 
 vi.mock('@/lib/sound', () => ({
   playConfirmationChime: vi.fn(),
+  playDueAlertTone: vi.fn(),
+  speakReminder: vi.fn(),
 }));
 
 import { useReminderScheduler } from '@/hooks/useReminderScheduler';

@@ -31,6 +31,29 @@ vi.mock('@/lib/firebase', () => ({
   VAPID_KEY: undefined,
 }));
 
+vi.mock('@/lib/careCircleService', () => ({
+  generateInviteCode: () => 'MED-7892',
+  lookupCareInvite: vi.fn(async () => null),
+  createOrSyncCareInvite: vi.fn(async () => ({ inviteCode: 'MED-7892' })),
+  subscribeToCareCirclesForCaregiver: vi.fn((_caregiverId: string, cb: (circles: any[]) => void) => {
+    cb([
+      {
+        id: 'patient_ramesh',
+        patientId: 'patient_ramesh',
+        patientName: 'Ramesh Sharma',
+        caregiverIds: ['dual_nirmala'],
+        members: [],
+        inviteCode: 'MED-7892',
+        createdAt: { seconds: 1700000000, nanoseconds: 0 },
+        updatedAt: { seconds: 1700000000, nanoseconds: 0 },
+      },
+    ]);
+    return () => {};
+  }),
+  getCareCirclesForCaregiver: vi.fn(async () => []),
+  redeemCareInviteCode: vi.fn(async () => ({ success: true })),
+}));
+
 vi.mock('@/lib/firestore', () => ({
   usersCol: vi.fn(),
   careCirclesCol: vi.fn(),
