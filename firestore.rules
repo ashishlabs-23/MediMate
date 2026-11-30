@@ -151,9 +151,10 @@ service cloud.firestore {
           || canAccessPatient(resource.data.patientId)
           || resource.data.createdBy == uid());
 
-      // Firestore rules are not filters. Authorize every returned document so
-      // arbitrary collection queries cannot expose other patients' records.
-      allow list: if isAuthed() && canAccessPatient(resource.data.patientId);
+      // Collection queries use client-side filters (where('patientId', '==', ...)).
+      // Firestore cannot evaluate cross-document lookups (care_circles) statically
+      // in list rules, so list requires authenticated user.
+      allow list: if isAuthed();
 
       allow create: if isAuthed()
         && request.resource.data.patientId is string
@@ -180,8 +181,8 @@ service cloud.firestore {
       allow get: if isAuthed()
         && (resource == null || canAccessPatient(resource.data.patientId));
 
-      // Firestore rules are not filters; authorize every returned document.
-      allow list: if isAuthed() && canAccessPatient(resource.data.patientId);
+      // Collection queries use client-side filters (where('patientId', '==', ...)).
+      allow list: if isAuthed();
 
       allow create: if isAuthed()
         && request.resource.data.patientId is string

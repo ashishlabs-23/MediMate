@@ -98,7 +98,13 @@ function LoginRoute() {
 
   if (isLoading) return <LoadingScreen />;
   if (firebaseUser) {
-    return <Navigate to={userProfile?.role === 'caregiver' ? '/app/caregiver' : '/app/today'} replace />;
+    // Only redirect if user has an existing profile with a role in Firestore.
+    // When a user signs in with Google for the first time, keep LoginScreen mounted
+    // so role selection and confirmation can complete profile creation.
+    if (userProfile?.role) {
+      return <Navigate to={userProfile.role === 'caregiver' ? '/app/caregiver' : '/app/today'} replace />;
+    }
+    return <LoginScreen />;
   }
 
   return <LoginScreen />;

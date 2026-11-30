@@ -523,6 +523,7 @@ export function CaregiverDashboard() {
       );
 
       if (isDemoSession || patientId === 'patient_ramesh') {
+        demoDoseMutatedRef.current = true;
         updateDemoMedication(
           existingId,
           {
@@ -555,7 +556,7 @@ export function CaregiverDashboard() {
           color: payload.color,
           shape: payload.shape,
           newTimes: payload.times,
-        }).catch((err) => console.warn('Dose log reconcile notice:', err));
+        });
       } catch (err) {
         console.warn('Medication update notice (offline/demo mode):', err);
       }

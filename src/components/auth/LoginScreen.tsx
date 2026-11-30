@@ -280,6 +280,13 @@ export function LoginScreen() {
 
       if (profile) {
         await refreshUserProfile?.();
+        try {
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.removeItem('medimate_google_selected_role');
+          }
+        } catch {
+          // Ignore
+        }
         if (!profile.username) {
           navigate('/complete-profile', {
             replace: true,
@@ -293,13 +300,76 @@ export function LoginScreen() {
         return;
       }
 
-      // First-time Google user: hold until user explicitly confirms role
-      // to prevent irreversible 'elderly' lock-in under firestore.rules.
+      // First-time Google user:
+      // If user pre-selected a role on the "Create New Account" tab or stored in session:
+      let chosenRole: UserRole | null = null;
+      if (mode === 'signup') {
+        chosenRole = selectedRole;
+      } else {
+        try {
+          const stored =
+            typeof sessionStorage !== 'undefined'
+              ? (sessionStorage.getItem('medimate_google_selected_role') as UserRole | null)
+              : null;
+          if (stored) {
+            chosenRole = stored;
+          }
+        } catch {
+          // Ignore
+        }
+      }
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.removeItem('medimate_google_selected_role');
+        }
+      } catch {
+        // Ignore
+      }
+
+      if (chosenRole) {
+        try {
+          await upsertUserDocument(user.uid, {
+            uid: user.uid,
+            email: user.email ?? '',
+            displayName:
+              user.displayName ||
+              (chosenRole === 'caregiver'
+                ? 'Caregiver'
+                : chosenRole === 'dual'
+                ? 'Dual User'
+                : 'Older Adult'),
+            role: chosenRole,
+            timezone: resolveBrowserTimezone(),
+            fcmTokens: [],
+            accessibilityPreferences: {
+              highContrast: false,
+              largeText: true,
+              hapticFeedback: true,
+              soundEnabled: true,
+            },
+          });
+          await refreshUserProfile?.();
+          const targetRoute =
+            safeRedirectTo ?? (chosenRole === 'caregiver' ? '/app/caregiver' : '/app/today');
+          navigate(targetRoute, { replace: true });
+          return;
+        } catch (err: unknown) {
+          const msg =
+            err instanceof Error && err.message
+              ? err.message
+              : 'Unable to complete your account setup. Please try again.';
+          setErrorMsg(msg);
+          return;
+        }
+      }
+
+      // First-time Google user from Sign-In tab without pre-selected role:
+      // Hold until user explicitly confirms role to prevent irreversible 'elderly' lock-in.
       setPendingGoogleUser(user);
       setErrorMsg(null);
       setSuccessMsg(null);
     },
-    [navigate, navigateForRole, refreshUserProfile, safeRedirectTo]
+    [mode, navigate, navigateForRole, refreshUserProfile, safeRedirectTo, selectedRole]
   );
 
   useEffect(() => {
@@ -428,6 +498,14 @@ export function LoginScreen() {
     setErrorMsg(null);
     setSuccessMsg(null);
     setIsSubmitting(true);
+
+    try {
+      if (mode === 'signup' && typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem('medimate_google_selected_role', selectedRole);
+      }
+    } catch {
+      // Ignore
+    }
 
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
@@ -869,6 +947,9 @@ export function LoginScreen() {
               </button>
             </div>
 
+            {/* Role selector — signup only, prominent before Google & email actions */}
+            {mode === 'signup' && renderRoleSelector()}
+
             {/* Google button */}
             <motion.button
               type="button"
@@ -902,9 +983,6 @@ export function LoginScreen() {
 
             {/* Email/Password Form */}
             <form onSubmit={(e) => void handleSubmit(e)} noValidate className="mb-3 space-y-2.5">
-              {/* Role selector — signup only */}
-              {mode === 'signup' && renderRoleSelector()}
-
               {/* Display Name — signup only, prominent */}
               {mode === 'signup' && (
                 <div>

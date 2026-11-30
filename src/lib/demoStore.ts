@@ -192,7 +192,9 @@ export function updateDemoMedication(
       dose.medicationId === medicationId ||
       dose.medicationId.endsWith(medicationId) ||
       medicationId.endsWith(dose.medicationId) ||
-      (targetMed && dose.medicationName.toLowerCase() === targetMed.name.toLowerCase());
+      (Boolean(targetMed?.name) && dose.medicationName.trim().toLowerCase() === targetMed!.name.trim().toLowerCase()) ||
+      (Boolean(effectiveMedName) && dose.medicationName.trim().toLowerCase() === effectiveMedName.trim().toLowerCase()) ||
+      (Boolean(patch.name) && dose.medicationName.trim().toLowerCase() === patch.name!.trim().toLowerCase());
 
     const matchingDoses = doses.filter(isMatch);
     if (matchingDoses.length === 0 && !newTimes) continue;

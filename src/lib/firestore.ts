@@ -479,11 +479,11 @@ export async function reconcileDoseLogsAfterEdit(
     newTimes?: string[]; // new schedule times e.g. ['21:00']
   }
 ): Promise<void> {
-  // Fetch existing dose logs for this medication on today's date
+  // Fetch existing dose logs for this patient on today's date
   const snap = await getDocs(
     query(
       doseLogsCol(),
-      where('medicationId', '==', medicationId),
+      where('patientId', '==', patientId),
       where('scheduledDate', '==', targetDate)
     )
   );
@@ -492,14 +492,16 @@ export async function reconcileDoseLogsAfterEdit(
   const batch = writeBatch(db);
   let batchCount = 0;
 
-  // Track which existing docs correspond to which times
-  const existingByTime = new Map<string, { ref: ReturnType<typeof doc>; data: DoseLogDocument }>();
+  // Track which existing docs correspond to this medication
+  const matchingDocs: { ref: ReturnType<typeof doc>; data: DoseLogDocument }[] = [];
   for (const docSnap of snap.docs) {
     const data = docSnap.data();
-    const scheduledDate = new Date(data.scheduledTime.toMillis());
-    const hh = String(scheduledDate.getHours()).padStart(2, '0');
-    const mm = String(scheduledDate.getMinutes()).padStart(2, '0');
-    existingByTime.set(`${hh}:${mm}`, { ref: docSnap.ref as ReturnType<typeof doc>, data });
+    if (
+      data.medicationId === medicationId ||
+      (patch.name && data.medicationName.trim().toLowerCase() === patch.name.trim().toLowerCase())
+    ) {
+      matchingDocs.push({ ref: docSnap.ref as ReturnType<typeof doc>, data });
+    }
   }
 
   const metaUpdate: Record<string, unknown> = { updatedAt: serverTimestamp() };
@@ -509,69 +511,81 @@ export async function reconcileDoseLogsAfterEdit(
   if (patch.color !== undefined) metaUpdate.color = patch.color;
   if (patch.shape !== undefined) metaUpdate.shape = patch.shape;
 
-  if (patch.newTimes !== undefined) {
-    const newTimesSet = new Set(patch.newTimes);
+  if (patch.newTimes !== undefined && patch.newTimes.length > 0) {
+    const sortedNewTimes = [...patch.newTimes].sort();
+    const untakenDocs = matchingDocs.filter(
+      (m) => m.data.status !== 'taken' && m.data.status !== 'missed'
+    );
+    const takenDocs = matchingDocs.filter(
+      (m) => m.data.status === 'taken' || m.data.status === 'missed'
+    );
 
-    // Update or delete existing docs
-    for (const [timeStr, { ref: existingRef, data }] of existingByTime.entries()) {
-      if (newTimesSet.has(timeStr)) {
-        // Time still valid — update metadata
-        batch.update(existingRef, metaUpdate);
-        batchCount++;
-      } else if (data.status !== 'taken' && data.status !== 'missed') {
-        // Time removed and dose not yet taken — delete pending doc
-        batch.delete(existingRef);
-        batchCount++;
-      } else {
-        // Taken/missed dose: preserve it, just update metadata
-        batch.update(existingRef, metaUpdate);
-        batchCount++;
-      }
+    // Update metadata on historical taken/missed docs
+    for (const { ref: takenRef } of takenDocs) {
+      batch.update(takenRef, metaUpdate);
+      batchCount++;
     }
 
-    // Create new dose log docs for times that didn't exist
-    for (const timeStr of patch.newTimes) {
-      if (!existingByTime.has(timeStr)) {
-        const colonIdx = timeStr.indexOf(':');
-        if (colonIdx <= 0) continue;
-        const hh = Number(timeStr.slice(0, colonIdx));
-        const mm = Number(timeStr.slice(colonIdx + 1));
-        if (Number.isNaN(hh) || Number.isNaN(mm)) continue;
+    // Reuse existing untaken docs by updating their scheduledTime in-place (no delete needed)
+    const reusableCount = Math.min(untakenDocs.length, sortedNewTimes.length);
+    for (let i = 0; i < reusableCount; i++) {
+      const timeStr = sortedNewTimes[i];
+      const colonIdx = timeStr.indexOf(':');
+      if (colonIdx <= 0) continue;
+      const hh = Number(timeStr.slice(0, colonIdx));
+      const mm = Number(timeStr.slice(colonIdx + 1));
+      if (Number.isNaN(hh) || Number.isNaN(mm)) continue;
 
-        const timeKey = timeStr.replace(':', '');
-        const doseId = `${patientId}_${medicationId}_${targetDate}_${timeKey}`;
-        const scheduledTime = new Date(year, month - 1, day, hh, mm, 0, 0);
+      const scheduledTime = new Date(year, month - 1, day, hh, mm, 0, 0);
+      batch.update(untakenDocs[i].ref, {
+        ...metaUpdate,
+        scheduledTime: Timestamp.fromDate(scheduledTime),
+      });
+      batchCount++;
+    }
 
-        const doseRef = doc(doseLogsCol(), doseId);
-        batch.set(doseRef, {
-          patientId,
-          medicationId,
-          medicationName: patch.name ?? '',
-          dosage: patch.dosage ?? '',
-          instructions: patch.instructions ?? '',
-          color: patch.color ?? '#0D9488',
-          shape: (patch.shape ?? 'round') as DoseLogDocument['shape'],
-          scheduledDate: targetDate,
-          scheduledTime: Timestamp.fromDate(scheduledTime),
-          status: 'scheduled' as const,
-          snoozeCount: 0,
-          snoozedAt: null,
-          snoozeUntil: null,
-          takenAt: null,
-          takenBy: null,
-          escalatedAt: null,
-          missedAt: null,
-          followUpSent: false,
-          escalationAlertSent: false,
-          createdAt: serverTimestamp() as Timestamp,
-          updatedAt: serverTimestamp() as Timestamp,
-        } as WithFieldValue<Omit<DoseLogDocument, 'id'>>);
-        batchCount++;
-      }
+    // If there are more new times than existing untaken docs, create new ones
+    for (let i = reusableCount; i < sortedNewTimes.length; i++) {
+      const timeStr = sortedNewTimes[i];
+      const colonIdx = timeStr.indexOf(':');
+      if (colonIdx <= 0) continue;
+      const hh = Number(timeStr.slice(0, colonIdx));
+      const mm = Number(timeStr.slice(colonIdx + 1));
+      if (Number.isNaN(hh) || Number.isNaN(mm)) continue;
+
+      const timeKey = timeStr.replace(':', '');
+      const doseId = `${patientId}_${medicationId}_${targetDate}_${timeKey}`;
+      const scheduledTime = new Date(year, month - 1, day, hh, mm, 0, 0);
+
+      const doseRef = doc(doseLogsCol(), doseId);
+      batch.set(doseRef, {
+        patientId,
+        medicationId,
+        medicationName: patch.name ?? '',
+        dosage: patch.dosage ?? '',
+        instructions: patch.instructions ?? '',
+        color: patch.color ?? '#0D9488',
+        shape: (patch.shape ?? 'round') as DoseLogDocument['shape'],
+        scheduledDate: targetDate,
+        scheduledTime: Timestamp.fromDate(scheduledTime),
+        status: 'scheduled' as const,
+        snoozeCount: 0,
+        snoozedAt: null,
+        snoozeUntil: null,
+        takenAt: null,
+        takenBy: null,
+        escalatedAt: null,
+        missedAt: null,
+        followUpSent: false,
+        escalationAlertSent: false,
+        createdAt: serverTimestamp() as Timestamp,
+        updatedAt: serverTimestamp() as Timestamp,
+      } as WithFieldValue<Omit<DoseLogDocument, 'id'>>);
+      batchCount++;
     }
   } else {
-    // No time changes — just update metadata on all existing docs
-    for (const { ref: existingRef } of existingByTime.values()) {
+    // No times changed, just update metadata on all matching docs
+    for (const { ref: existingRef } of matchingDocs) {
       batch.update(existingRef, metaUpdate);
       batchCount++;
     }
