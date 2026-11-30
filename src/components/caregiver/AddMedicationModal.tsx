@@ -72,6 +72,11 @@ const WEEKDAY_OPTIONS: WeekdayOption[] = [
 const DEFAULT_DAYS = [1, 2, 3, 4, 5];
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const CANDIDATE_TIMES = ['08:00', '12:00', '14:00', '20:00', '21:00'];
+const SIMPLE_SCHEDULES = [
+  { label: 'Morning', times: ['08:00'] },
+  { label: 'Morning + evening', times: ['08:00', '20:00'] },
+  { label: 'Bedtime', times: ['20:00'] },
+] as const;
 
 export function AddMedicationModal({
   isOpen,
@@ -359,6 +364,25 @@ export function AddMedicationModal({
                 <Plus className="w-4 h-4" aria-hidden="true" />
                 Add Time
               </button>
+            </div>
+
+            <div className="mb-3 rounded-btn border border-teal-200 bg-teal-50/70 p-3">
+              <p className="text-sm font-semibold text-ink-primary">Quick schedule</p>
+              <p className="mt-1 text-xs text-ink-secondary">
+                Choose a common routine, or enter the exact times on your prescription.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Common medication schedules">
+                {SIMPLE_SCHEDULES.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => setTimes([...preset.times])}
+                    className="min-h-touch rounded-btn border border-teal-300 bg-surface px-3 py-2 text-sm font-semibold text-brand-teal-dark hover:bg-teal-100 focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="space-y-3">

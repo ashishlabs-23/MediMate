@@ -144,14 +144,16 @@ service cloud.firestore {
     // /medications/{medicationId}
     // =========================================================================
     match /medications/{medicationId} {
-      // get (single-document fetch): validate using resource fields
+      // A missing-document get has no resource fields; writes still enforce
+      // ownership when a medication is created.
       allow get: if isAuthed()
-        && (canAccessPatient(resource.data.patientId) || resource.data.createdBy == uid());
+        && (resource == null
+          || canAccessPatient(resource.data.patientId)
+          || resource.data.createdBy == uid());
 
-      // list (collection query): resource is null for queries — the app always
-      // adds where('patientId','==',uid) so we only need the user to be authed.
-      // Firestore query clauses enforce the data boundary at the SDK level.
-      allow list: if isAuthed();
+      // Firestore rules are not filters. Authorize every returned document so
+      // arbitrary collection queries cannot expose other patients' records.
+      allow list: if isAuthed() && canAccessPatient(resource.data.patientId);
 
       allow create: if isAuthed()
         && request.resource.data.patientId is string
@@ -171,13 +173,15 @@ service cloud.firestore {
     // /dose_logs/{doseLogId}
     // =========================================================================
     match /dose_logs/{doseLogId} {
-      // get (single-document fetch): validate using resource fields
+      // The client performs an idempotency get before creating today's first
+      // dose log. For a missing document, resource is null and there is no
+      // patientId to validate yet; the subsequent create still enforces the
+      // complete patient boundary below.
       allow get: if isAuthed()
-        && canAccessPatient(resource.data.patientId);
+        && (resource == null || canAccessPatient(resource.data.patientId));
 
-      // list (collection query): resource is null for queries — the app always
-      // adds where('patientId','==',uid) so we only need the user to be authed.
-      allow list: if isAuthed();
+      // Firestore rules are not filters; authorize every returned document.
+      allow list: if isAuthed() && canAccessPatient(resource.data.patientId);
 
       allow create: if isAuthed()
         && request.resource.data.patientId is string

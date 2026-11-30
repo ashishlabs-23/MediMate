@@ -586,14 +586,10 @@ export function CaregiverDashboard() {
       setMedications((prev) =>
         prev.some((m) => m.id === created.id) ? prev : [created, ...prev]
       );
-      saveDemoMedication(newMedBase, date);
       await generateTodayLogsForMedication(created).catch(() => 0);
     } catch (err) {
-      console.warn('Medication create notice (offline/demo mode):', err);
-      const created = saveDemoMedication(newMedBase, date);
-      setMedications((prev) =>
-        prev.some((m) => m.id === created.id) ? prev : [created, ...prev]
-      );
+      console.warn('Medication create failed:', err);
+      throw err;
     }
   }
 

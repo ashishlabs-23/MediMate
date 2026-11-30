@@ -193,94 +193,35 @@ export async function generateTodayLogs(patientId: string): Promise<GenerateResu
     )
   );
 
-  // If no medications exist at all for this patient, seed default sample medications
+  // Never invent prescriptions for a real account. Fictional medicines are
+  // appropriate only in the explicit demo store, not in a patient's Firestore
+  // record where an older adult could mistake them for prescribed treatment.
   if (existingAnyMedSnap.empty) {
-    const defaultMeds = [
-      {
-        id: `${patientId}_med_metformin`,
+    // Initialize only the empty care circle needed for optional family sharing.
+    const circleDoc = doc(collection(db, 'care_circles'), patientId);
+    const existingCircle = await getDoc(circleDoc);
+    if (!existingCircle.exists()) {
+      const inviteCode = generateInviteCode();
+      const patientName = patientId === 'patient_ramesh' ? 'Ramesh Sharma' : 'Patient';
+      await setDoc(circleDoc, {
+        id: patientId,
         patientId,
-        name: 'Metformin',
-        dosage: '500 mg',
-        instructions: 'Take with a full glass of water after breakfast',
-        schedule: {
-          times: ['08:00'],
-          frequency: 'daily' as const,
-          startDate: '2026-01-01',
-          endDate: null,
-        },
-        color: '#2563EB',
-        shape: 'capsule' as const,
-        active: true,
-        createdBy: patientId,
-      },
-      {
-        id: `${patientId}_med_amlodipine`,
-        patientId,
-        name: 'Amlodipine',
-        dosage: '5 mg',
-        instructions: 'Take with water after lunch',
-        schedule: {
-          times: ['14:00'],
-          frequency: 'daily' as const,
-          startDate: '2026-01-01',
-          endDate: null,
-        },
-        color: '#059669',
-        shape: 'round' as const,
-        active: true,
-        createdBy: patientId,
-      },
-      {
-        id: `${patientId}_med_atorvastatin`,
-        patientId,
-        name: 'Atorvastatin',
-        dosage: '20 mg',
-        instructions: 'Take at bedtime with water',
-        schedule: {
-          times: ['20:00'],
-          frequency: 'daily' as const,
-          startDate: '2026-01-01',
-          endDate: null,
-        },
-        color: '#D97706',
-        shape: 'oval' as const,
-        active: true,
-        createdBy: patientId,
-      },
-    ];
-
-    const seedBatch = writeBatch(db);
-    for (const med of defaultMeds) {
-      seedBatch.set(doc(collection(db, 'medications'), med.id), {
-        ...med,
+        patientName,
+        caregiverIds: [],
+        members: [],
+        inviteCode,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      });
+      }).catch(() => null);
+
+      await createOrSyncCareInvite({
+        code: inviteCode,
+        patientId,
+        patientName,
+        createdBy: patientId,
+        active: true,
+      }).catch(() => null);
     }
-    await seedBatch.commit().catch(() => null);
-
-    // Also seed care circle for caregiver visibility
-    const inviteCode = generateInviteCode();
-    const patientName = patientId === 'patient_ramesh' ? 'Ramesh Sharma' : 'Patient';
-    const circleDoc = doc(collection(db, 'care_circles'), patientId);
-    await setDoc(circleDoc, {
-      id: patientId,
-      patientId,
-      patientName,
-      caregiverIds: [],
-      members: [],
-      inviteCode,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    }).catch(() => null);
-
-    await createOrSyncCareInvite({
-      code: inviteCode,
-      patientId,
-      patientName,
-      createdBy: patientId,
-      active: true,
-    }).catch(() => null);
   }
 
   // Load all active medications for this patient

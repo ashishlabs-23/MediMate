@@ -81,7 +81,7 @@ export function TodayView() {
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [liveMessage, setLiveMessage] = useState('');
-  const [careInviteCode, setCareInviteCode] = useState<string>('MED-7892');
+  const [careInviteCode, setCareInviteCode] = useState<string>('');
   const [inviteLinkCopied, setInviteLinkCopied] = useState(false);
   const [isAddMedModalOpen, setIsAddMedModalOpen] = useState(false);
   const [pendingUndo, setPendingUndo] = useState<PendingUndoCommit | null>(null);
@@ -250,38 +250,19 @@ export function TodayView() {
         return;
       }
 
-      try {
-        const created = await createMedication({
-          patientId: effectivePatientId,
-          name: payload.name,
-          dosage: payload.dosage,
-          instructions: payload.instructions,
-          schedule,
-          shape: payload.shape,
-          color: payload.color,
-          active: true,
-          createdBy: effectivePatientId,
-        });
-        await generateTodayLogsForMedication(created).catch(() => 0);
-      } catch (backendErr) {
-        console.warn('Medication backend notice (falling back to local/demo store):', backendErr);
-        saveDemoMedication(
-          {
-            patientId: effectivePatientId,
-            name: payload.name,
-            dosage: payload.dosage,
-            instructions: payload.instructions,
-            schedule,
-            shape: payload.shape,
-            color: payload.color,
-            active: true,
-            createdBy: effectivePatientId,
-          },
-          date
-        );
-      }
+      const created = await createMedication({
+        patientId: effectivePatientId,
+        name: payload.name,
+        dosage: payload.dosage,
+        instructions: payload.instructions,
+        schedule,
+        shape: payload.shape,
+        color: payload.color,
+        active: true,
+        createdBy: effectivePatientId,
+      });
+      await generateTodayLogsForMedication(created);
 
-      setDoses(applyPendingOverlay(getDemoDoseLogs(date, false), pendingUndoRef.current));
       setIsAddMedModalOpen(false);
       setErrorMsg(null);
       setLiveMessage(`Prescription for ${payload.name} added.`);
@@ -805,11 +786,12 @@ export function TodayView() {
               aria-label={`Your Care Circle invite code is ${careInviteCode}`}
               className="flex-1 min-h-[44px] px-3.5 py-2 rounded-btn border border-teal-300 bg-surface font-mono text-base font-bold tracking-widest text-brand-teal select-all flex items-center"
             >
-              {careInviteCode}
+              {careInviteCode || 'Setting up…'}
             </code>
             <button
               type="button"
               onClick={() => void handleCopyInviteLink()}
+              disabled={!careInviteCode}
               aria-label="Direct share link"
               className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-btn bg-brand-teal text-white text-xs font-semibold hover:bg-brand-teal-dark focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shrink-0"
             >
