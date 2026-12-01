@@ -73,8 +73,11 @@ App available at `http://localhost:5173`
 | `npm run dev` | Start Vite dev server |
 | `npm run build` | TypeScript check + production build |
 | `npm run lint` | ESLint with 0 warnings allowed |
-| `npm test` | Run 34 unit tests (state machine + intervals) |
-| `npx vitest run --config tests/e2e/vitest.config.ts` | Run 123 E2E tests (Tiers 1–4) |
+| `npm test` | Run Vitest unit tests |
+| `npm run test:rules` | Run Firestore security rules tests |
+| `npm run test:e2e` | Run Vitest E2E feature & boundary tests (Tiers 1–4) |
+| `npm run test:ui` | Run Playwright responsive & axe-core accessibility suite (`360×800`, `768×1024`, `1366×768`) |
+| `npm run test:ui:report` | Open the generated Playwright HTML report |
 
 ---
 
@@ -249,19 +252,21 @@ MediMate/
 
 ---
 
-## Implementation Status & Remaining Roadmap
+## Implementation Status & Known Limitations
 
 ### Completed & Live (`https://medimate-e27da.web.app`)
 - **Role-Based Auth & Route Isolation:** `elderly`, `caregiver`, and `dual` role separation with persistent dual-workspace context banners (`Currently managing: My Medicines` / `Currently monitoring: <Patient>`).
 - **Permission-Based Care Circle (Phase 1):** Granular permissions (`read`, `write_schedule`, `confirm_doses`, `receive_alerts`) enforced in `firestore.rules` via `/care_circles/{patientId}/members/{caregiverUid}`, plus caregiver removal, invite code rotation, and invite expiration/usage limits.
-- **Offline-First Synchronization Queue (Phase 3):** Idempotent local action queue (`src/lib/offlineQueue.ts`) with pending-sync count, automatic reconnect flush, and last-synchronized timestamp.
-- **Medication Reconciliation Safety Warnings (Phase 4):** Non-clinical duplicate-name, exact-time overlap, and close-spacing ($\le 30\text{ min}$) warnings in `AddMedicationModal`.
+- **Offline-First Synchronization Queue (Phase 3):** Idempotent local action queue (`src/lib/offlineQueue.ts`) supporting patient dose actions (`taken`, `snooze`) and caregiver medication edits/toggles (`med_update`, `med_toggle_active`) with pending-sync count, automatic reconnect flush, and non-retryable permission error rejection.
+- **Medication Reconciliation & Inventory (Phases 4 & 8):** Non-clinical duplicate-name, exact-time overlap, and close-spacing ($\le 30\text{ min}$) warnings in `AddMedicationModal`, plus tablet stock/refill estimation.
+- **Adherence Analytics & Escalation (Phases 5 & 6):** Weekly adherence trend comparisons, multi-stage reminder cadence (`T-5m`, `T=0`, `T+2m`, `T+5m`, `T+15m`, `T+30m+`), persisted caregiver alert acknowledgement (`acknowledgedBy`, `acknowledgedAt`), and explicit confirmation dialogs for caregiver **Confirmed Taken** / **Mark Missed** actions.
+- **Voice-Assisted Senior Mode & Security Hardening (Phase 7):** Web Speech readout/command confirmation, in-app repeating alarm with **Stop Alarm**, and owner-only FCM token storage at `/users/{uid}/private/push_tokens`.
+- **Automated Responsive & Accessibility Suite:** Playwright + `@axe-core/playwright` verification across `360×800`, `768×1024`, and `1366×768` viewports (`>= 44×44 px` touch targets, zero horizontal overflow, WCAG 2.1 AA checks, and keyboard modal focus restoration).
 - **Strict Demo Isolation:** Judge/trial demo data (`Ramesh Sharma` / `MED-7892`) is isolated to explicit demo sessions and never mixes with real accounts.
 
-### Remaining Items to Be Updated
-1. **Phase 5 — Adherence Analytics Dashboard:** Weekly/monthly trend comparison, average confirmation delay, snooze frequency, and best/worst time-of-day insights.
-2. **Phase 6 — Intelligent Escalation & Quiet Hours:** Multi-tier escalation (`T+10m` → `T+30m` → `T+60m` primary caregiver), quiet-hours suppression, and alert acknowledgement tracking.
-3. **Phase 7 — Voice-Assisted & Enhanced Senior Mode:** Web Speech Recognition voice commands with confirmation prompts, plus persistent Help / Call Caregiver shortcuts.
-4. **Phase 8 — Inventory & Document Attachments:** Tablet stock/refill estimation, medicine label capture with user confirmation, and encrypted prescription uploads (Firebase Storage rules).
-5. **Security & Profile Separation Hardening:** Split private user fields (`fcmTokens`) into a separate `/users/{uid}/private/tokens` doc and add automated emulator tests for granular Care Circle permissions.
-6. **Deferred (Later):** Doctor interaction, clinical visit summaries, and doctor appointment reminders.
+### Known Limitations & Future Work
+1. **Browser/PWA Alarm Delivery When Fully Closed:** Web push (FCM) and in-app repeating alarms depend on browser notification permissions and OS background policies; guaranteed lock-screen / app-killed Android alarms require wrapping the app with **Capacitor** and native Android exact-alarm scheduling.
+2. **Offline Queue Scope:** `offlineQueue.ts` queues patient dose confirmations/snoozes (`taken`, `snooze`) and caregiver medication edits/active toggles (`med_update`, `med_toggle_active`). Creating brand-new medications (`createMedication`) and redeeming/managing Care Circle invites require active connectivity.
+3. **Render Free-Tier Keep-Alive Dependency:** The scheduled backend relies on the 5-minute GitHub Actions workflow (`.github/workflows/render-keepalive.yml` hitting `/ping` and `/api/jobs/check-due-doses`) to prevent Render free-tier sleep; moving to an always-on instance removes this dependency.
+4. **Internal Role Naming & Schema:** The patient role is stored internally as `'elderly'` for backward compatibility, and Care Circle permissions are mirrored on both `/care_circles/{patientId}` and `/care_circles/{patientId}/members/{uid}`.
+5. **Deferred Clinical Scope:** Doctor interaction, clinical visit summaries, and doctor appointment reminders remain out of scope for the current release.

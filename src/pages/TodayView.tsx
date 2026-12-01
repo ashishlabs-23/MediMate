@@ -134,6 +134,7 @@ export function TodayView() {
   const [showMyMedicines, setShowMyMedicines] = useState(false);
   const [activeAlarmDose, setActiveAlarmDose] = useState<DoseLogDocument | null>(null);
   const stopAlarmRef = useRef<(() => void) | null>(null);
+  const inlineModalTriggerRef = useRef<HTMLElement | null>(null);
 
   const stopActiveAlarm = useCallback(() => {
     stopAlarmRef.current?.();
@@ -150,6 +151,44 @@ export function TodayView() {
   const [careCircleActionError, setCareCircleActionError] = useState<string | null>(null);
   const [isAddMedModalOpen, setIsAddMedModalOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+
+  const openHelpModal = () => {
+    if (document.activeElement instanceof HTMLElement) {
+      inlineModalTriggerRef.current = document.activeElement;
+    }
+    setIsHelpModalOpen(true);
+  };
+
+  const openShareModal = () => {
+    if (document.activeElement instanceof HTMLElement) {
+      inlineModalTriggerRef.current = document.activeElement;
+    }
+    setIsShareModalOpen(true);
+  };
+
+  useEffect(() => {
+    if (isShareModalOpen || isHelpModalOpen) {
+      const handleKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') {
+          if (isShareModalOpen) {
+            setCareCircleActionError(null);
+            setIsShareModalOpen(false);
+          }
+          if (isHelpModalOpen) {
+            setIsHelpModalOpen(false);
+          }
+        }
+      };
+      document.addEventListener('keydown', handleKeyDown);
+      return () => document.removeEventListener('keydown', handleKeyDown);
+    }
+
+    if (inlineModalTriggerRef.current) {
+      inlineModalTriggerRef.current.focus();
+      inlineModalTriggerRef.current = null;
+    }
+    return undefined;
+  }, [isShareModalOpen, isHelpModalOpen]);
   const [pendingUndo, setPendingUndo] = useState<PendingUndoCommit | null>(null);
   const pendingUndoRef = useRef<PendingUndoCommit | null>(null);
   const unsubRef = useRef<(() => void) | null>(null);
@@ -914,7 +953,7 @@ export function TodayView() {
     <AppShell>
       <div className="max-w-lg mx-auto px-4 py-6 pb-24">
         {/* Greeting — 28px bold per DESIGN.md §4.2 */}
-        <header className="mb-6 flex items-start justify-between gap-3">
+        <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-sm text-ink-secondary mb-1">{friendlyDate(userProfile?.timezone)}</p>
             <h1 className="text-[1.75rem] font-bold leading-snug text-ink-primary">
@@ -924,8 +963,8 @@ export function TodayView() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setIsShareModalOpen(true)}
-              aria-label="View Family Care Circle"
+              onClick={openShareModal}
+              aria-label="Family Circle"
               className="min-h-touch min-w-touch shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-btn bg-surface border border-slate-300 text-ink-primary text-xs sm:text-sm font-semibold hover:bg-slate-50 focus:outline-none focus:ring-[3px] focus:ring-focus transition-colors shadow-2xs"
             >
               <Users className="w-4 h-4 text-brand-teal" aria-hidden="true" />
@@ -934,7 +973,6 @@ export function TodayView() {
             <button
               type="button"
               onClick={() => setIsAddMedModalOpen(true)}
-              aria-label="Add a medication"
               className="min-h-touch min-w-touch shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-btn bg-brand-teal text-white text-xs sm:text-sm font-semibold hover:bg-brand-teal-dark focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shadow-sm"
             >
               <Plus className="w-4 h-4" aria-hidden="true" />
@@ -970,7 +1008,7 @@ export function TodayView() {
 
           <button
             type="button"
-            onClick={() => setIsHelpModalOpen(true)}
+            onClick={openHelpModal}
             className="min-h-touch min-w-touch min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-btn border border-slate-300 bg-surface text-ink-primary text-xs sm:text-sm font-semibold hover:bg-slate-50 focus:outline-none focus:ring-[3px] focus:ring-focus transition-colors"
           >
             <HelpCircle className="w-4 h-4 text-brand-teal" aria-hidden="true" />
@@ -1134,7 +1172,6 @@ export function TodayView() {
               <button
                 type="button"
                 onClick={() => setIsAddMedModalOpen(true)}
-                aria-label="Add a medication"
                 className="min-h-touch min-w-touch inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-btn bg-brand-teal text-white font-semibold text-sm hover:bg-brand-teal-dark focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shadow-sm"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
@@ -1307,6 +1344,7 @@ export function TodayView() {
               </div>
               <button
                 type="button"
+                autoFocus
                 onClick={() => {
                   setCareCircleActionError(null);
                   setIsShareModalOpen(false);
@@ -1492,6 +1530,7 @@ export function TodayView() {
             <div className="pt-3 border-t border-slate-200 flex justify-end">
               <button
                 type="button"
+                autoFocus
                 onClick={() => {
                   setCareCircleActionError(null);
                   setIsShareModalOpen(false);
@@ -1549,6 +1588,7 @@ export function TodayView() {
               </h2>
               <button
                 type="button"
+                autoFocus
                 onClick={() => setIsHelpModalOpen(false)}
                 aria-label="Close Help dialog"
                 className="min-h-touch min-w-touch min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-btn text-ink-secondary hover:bg-slate-100"

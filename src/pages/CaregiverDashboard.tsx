@@ -129,6 +129,35 @@ export function CaregiverDashboard() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingMed, setEditingMed] = useState<MedicationDocument | null>(null);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [pendingResolution, setPendingResolution] = useState<{
+    dose: DoseLogDocument;
+    action: 'taken' | 'missed';
+  } | null>(null);
+  const resolutionTriggerRef = useRef<HTMLElement | null>(null);
+
+  const openResolutionConfirm = (dose: DoseLogDocument, action: 'taken' | 'missed') => {
+    if (document.activeElement instanceof HTMLElement) {
+      resolutionTriggerRef.current = document.activeElement;
+    }
+    setPendingResolution({ dose, action });
+  };
+
+  useEffect(() => {
+    if (pendingResolution) {
+      const handleKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') {
+          setPendingResolution(null);
+        }
+      };
+      document.addEventListener('keydown', handleKeyDown);
+      return () => document.removeEventListener('keydown', handleKeyDown);
+    }
+    if (resolutionTriggerRef.current) {
+      resolutionTriggerRef.current.focus();
+      resolutionTriggerRef.current = null;
+    }
+    return undefined;
+  }, [pendingResolution]);
 
   const unsubDosesRef = useRef<(() => void) | null>(null);
   const unsubCircleRef = useRef<(() => void) | null>(null);
@@ -1134,7 +1163,7 @@ export function CaregiverDashboard() {
                         <>
                           <button
                             type="button"
-                            onClick={() => void handleMarkResolved(d.id)}
+                            onClick={() => openResolutionConfirm(d, 'taken')}
                             className="
                               min-h-[44px] px-4 py-2 rounded-btn
                               bg-white border border-slate-300 text-ink-primary text-sm font-semibold
@@ -1147,7 +1176,7 @@ export function CaregiverDashboard() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => void handleMarkMissed(d.id)}
+                            onClick={() => openResolutionConfirm(d, 'missed')}
                             className="
                               min-h-[44px] px-3 py-2 rounded-btn
                               bg-white border border-red-200 text-red-700 text-xs font-semibold
@@ -1189,8 +1218,8 @@ export function CaregiverDashboard() {
             className="rounded-card bg-surface border border-emerald-200 p-4 text-center shadow-sm"
           >
             <p className="text-3xl font-extrabold text-emerald-700">{summary.taken}</p>
-            <p className="text-xs text-emerald-600 mt-1 uppercase font-semibold tracking-wider">Confirmed</p>
-            <span className="text-[11px] text-emerald-600">Taken on Time</span>
+            <p className="text-xs text-emerald-700 mt-1 uppercase font-semibold tracking-wider">Confirmed</p>
+            <span className="text-[11px] text-emerald-700">Taken on Time</span>
           </div>
 
           <div
@@ -1199,8 +1228,8 @@ export function CaregiverDashboard() {
             className="rounded-card bg-surface border border-sky-200 p-4 text-center shadow-sm"
           >
             <p className="text-3xl font-extrabold text-sky-700">{summary.pending}</p>
-            <p className="text-xs text-sky-600 mt-1 uppercase font-semibold tracking-wider">Pending</p>
-            <span className="text-[11px] text-sky-600">Upcoming Today</span>
+            <p className="text-xs text-sky-700 mt-1 uppercase font-semibold tracking-wider">Pending</p>
+            <span className="text-[11px] text-sky-700">Upcoming Today</span>
           </div>
 
           <div
@@ -1667,6 +1696,77 @@ export function CaregiverDashboard() {
           onInviteMember={handleInviteMember}
           patientName={patientName}
         />
+
+        {/* Explicit Confirmation Dialog for Caregiver Dose Resolution */}
+        {pendingResolution && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setPendingResolution(null);
+            }}
+          >
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="dose-resolution-confirm-title"
+              className="w-full max-w-md rounded-card bg-surface border border-slate-200 shadow-2xl p-6 space-y-4"
+            >
+              <h2
+                id="dose-resolution-confirm-title"
+                className="text-lg font-bold text-ink-primary"
+              >
+                {pendingResolution.action === 'taken'
+                  ? 'Confirm Dose as Taken?'
+                  : 'Confirm Dose as Missed?'}
+              </h2>
+              <p className="text-sm text-ink-secondary leading-relaxed">
+                This updates <strong>{patientName}</strong>&apos;s adherence record for{' '}
+                <strong>
+                  {pendingResolution.dose.medicationName} ({pendingResolution.dose.dosage})
+                </strong>{' '}
+                scheduled at{' '}
+                <strong>
+                  {formatTimestampInTimezone(
+                    pendingResolution.dose.scheduledTime,
+                    patientTimeZone
+                  )}
+                </strong>
+                .
+              </p>
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setPendingResolution(null)}
+                  className="min-h-[44px] px-4 py-2 rounded-btn border border-slate-300 bg-white text-ink-primary text-sm font-semibold hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-focus"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const { dose, action } = pendingResolution;
+                    setPendingResolution(null);
+                    if (action === 'taken') {
+                      void handleMarkResolved(dose.id);
+                    } else {
+                      void handleMarkMissed(dose.id);
+                    }
+                  }}
+                  className={`min-h-[44px] px-4 py-2 rounded-btn text-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-offset-2 ${
+                    pendingResolution.action === 'taken'
+                      ? 'bg-brand-teal hover:bg-brand-teal/90 focus:ring-brand-teal'
+                      : 'bg-red-600 hover:bg-red-700 focus:ring-red-600'
+                  }`}
+                >
+                  {pendingResolution.action === 'taken'
+                    ? 'Confirm Taken'
+                    : 'Confirm Missed'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         </>
       )}
       </div>
