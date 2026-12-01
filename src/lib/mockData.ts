@@ -238,12 +238,14 @@ export function getMockDoseLogsForRange(
         scheduledDate: date,
         scheduledTime: Timestamp.fromDate(scheduledDateObj),
         status,
-        snoozeCount: 0,
+        snoozeCount: dayIdx === 2 && medIdx === 0 ? 1 : 0,
         snoozedAt: null,
         snoozeUntil: null,
         takenAt:
           status === 'taken'
-            ? Timestamp.fromDate(new Date(scheduledDateObj.getTime() + 4 * 60000))
+            ? Timestamp.fromDate(
+                new Date(scheduledDateObj.getTime() + (4 + medIdx * 5) * 60000)
+              )
             : null,
         takenBy: status === 'taken' ? patientId : null,
         escalatedAt:
