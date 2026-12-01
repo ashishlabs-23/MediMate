@@ -18,6 +18,7 @@ export interface MedicationFormPayload {
   daysOfWeek?: number[];
   shape: PillShape;
   color: string;
+  tabletsRemaining?: number;
 }
 
 export interface AddMedicationModalProps {
@@ -97,6 +98,7 @@ export function AddMedicationModal({
   const [daysOfWeek, setDaysOfWeek] = useState<number[]>(DEFAULT_DAYS);
   const [shape, setShape] = useState<PillShape>('round');
   const [color, setColor] = useState('#0D9488');
+  const [tabletsRemainingInput, setTabletsRemainingInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -126,6 +128,11 @@ export function AddMedicationModal({
       );
       setShape(initialMedication.shape);
       setColor(initialMedication.color);
+      setTabletsRemainingInput(
+        typeof initialMedication.tabletsRemaining === 'number'
+          ? String(initialMedication.tabletsRemaining)
+          : ''
+      );
     } else {
       setName('');
       setDosage('');
@@ -135,6 +142,7 @@ export function AddMedicationModal({
       setDaysOfWeek(DEFAULT_DAYS);
       setShape('round');
       setColor('#0D9488');
+      setTabletsRemainingInput('');
     }
     setError(null);
     setIsSubmitting(false);
@@ -232,6 +240,11 @@ export function AddMedicationModal({
       return;
     }
 
+    const parsedStock =
+      tabletsRemainingInput.trim() !== '' && !Number.isNaN(Number(tabletsRemainingInput))
+        ? Math.max(0, Math.floor(Number(tabletsRemainingInput)))
+        : undefined;
+
     const payload: MedicationFormPayload = {
       name: trimmedName,
       dosage: trimmedDosage,
@@ -241,6 +254,7 @@ export function AddMedicationModal({
       ...(frequency === 'specific_days' ? { daysOfWeek: [...daysOfWeek].sort((a, b) => a - b) } : {}),
       shape,
       color,
+      ...(parsedStock !== undefined ? { tabletsRemaining: parsedStock } : {}),
     };
 
     try {
@@ -556,6 +570,24 @@ export function AddMedicationModal({
               })}
             </div>
           </fieldset>
+
+          {/* Optional Refill Stock */}
+          <div>
+            <label htmlFor="med-stock-input" className="block text-sm font-semibold text-ink-primary mb-1">
+              Current Stock <span className="font-normal text-ink-muted">(optional tablets count)</span>
+            </label>
+            <input
+              id="med-stock-input"
+              data-testid="tablets-remaining-input"
+              type="number"
+              min={0}
+              inputMode="numeric"
+              value={tabletsRemainingInput}
+              onChange={(e) => setTabletsRemainingInput(e.target.value)}
+              placeholder="e.g. 30"
+              className="w-full min-h-[44px] px-3.5 py-2 rounded-btn border border-slate-300 bg-surface text-ink-primary text-sm focus:outline-none focus:ring-2 focus:ring-brand-teal"
+            />
+          </div>
 
           {/* Non-clinical Medication Reconciliation Safety Warnings */}
           {reconciliationWarnings.length > 0 && (

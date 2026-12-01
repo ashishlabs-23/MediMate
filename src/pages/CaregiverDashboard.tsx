@@ -31,6 +31,7 @@ import {
   redeemCareInviteCode,
   subscribeToCareCirclesForCaregiver,
 } from '../lib/careCircleService';
+import { estimateRefillStatus } from '../lib/refillEstimator';
 import {
   generateTodayLogs,
   generateTodayLogsForMedication,
@@ -583,6 +584,9 @@ export function CaregiverDashboard() {
                 schedule,
                 shape: payload.shape,
                 color: payload.color,
+                ...(payload.tabletsRemaining !== undefined
+                  ? { tabletsRemaining: payload.tabletsRemaining }
+                  : {}),
                 updatedAt: now,
               }
             : m
@@ -615,6 +619,9 @@ export function CaregiverDashboard() {
           schedule,
           shape: payload.shape,
           color: payload.color,
+          ...(payload.tabletsRemaining !== undefined
+            ? { tabletsRemaining: payload.tabletsRemaining }
+            : {}),
         });
         // Reconcile today's Firestore dose logs so the timeline reflects the new schedule times.
         await reconcileDoseLogsAfterEdit(existingId, patientId, date, {
@@ -645,6 +652,9 @@ export function CaregiverDashboard() {
       schedule,
       shape: payload.shape,
       color: payload.color,
+      ...(payload.tabletsRemaining !== undefined
+        ? { tabletsRemaining: payload.tabletsRemaining }
+        : {}),
       active: true,
       createdBy: currentUid || 'caregiver',
     };
@@ -1427,6 +1437,19 @@ export function CaregiverDashboard() {
                       {med.instructions && (
                         <p className="text-xs text-ink-muted mt-0.5">{med.instructions}</p>
                       )}
+                      {(() => {
+                        const refill = estimateRefillStatus(med);
+                        if (!refill) return null;
+                        return (
+                          <p
+                            className={`text-xs font-semibold mt-1 ${
+                              refill.needsRefill ? 'text-amber-700' : 'text-ink-secondary'
+                            }`}
+                          >
+                            {refill.needsRefill ? `Refill soon · ${refill.label}` : refill.label}
+                          </p>
+                        );
+                      })()}
                     </div>
                   </div>
 

@@ -113,6 +113,9 @@ export interface MedicationDocument {
   color: string; // hex color string
   shape: PillShape;
   active: boolean;
+  tabletsRemaining?: number | null;
+  tabletsPerDose?: number | null;
+  refillThresholdDays?: number | null;
   createdBy: string; // uid of caregiver or patient who created
   createdAt: Timestamp;
   updatedAt: Timestamp;
