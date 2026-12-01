@@ -17,7 +17,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Timestamp } from 'firebase/firestore';
-import { Check, CheckCircle2, Link2, Mail, MessageCircle, Plus, RefreshCw, Share2, Users, X } from 'lucide-react';
+import { Check, CheckCircle2, HelpCircle, Link2, Mail, MessageCircle, Mic, Phone, Plus, RefreshCw, Share2, Users, Volume2, X } from 'lucide-react';
 import { createMedication, subscribeToCareCircle, subscribeToDoseLogs, updateDoseLog } from '../lib/firestore';
 import {
   removeCareCircleMember,
@@ -37,7 +37,12 @@ import {
   saveDemoMedication,
   updateDemoDoseLog,
 } from '../lib/demoStore';
-import { playConfirmationChime } from '../lib/sound';
+import { playConfirmationChime, speakReminder } from '../lib/sound';
+import {
+  isSpeechRecognitionSupported,
+  listenForVoiceCommand,
+  type VoiceCommandIntent,
+} from '../lib/voiceCommands';
 import { useReminderScheduler } from '../hooks/useReminderScheduler';
 import { evaluateDoseState } from '../domain/stateMachine';
 import { DoseCard } from '../components/dose/DoseCard';
@@ -112,6 +117,15 @@ export function TodayView() {
   const [isRotatingCode, setIsRotatingCode] = useState(false);
   const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
   const [updatingPermissionsMemberId, setUpdatingPermissionsMemberId] = useState<string | null>(null);
+  const [isListeningVoice, setIsListeningVoice] = useState(false);
+  const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
+  const [pendingVoiceConfirm, setPendingVoiceConfirm] = useState<{
+    action: 'mark_taken' | 'snooze';
+    doseId: string;
+    medicationName: string;
+    dosage: string;
+  } | null>(null);
+  const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
   const [careCircleActionError, setCareCircleActionError] = useState<string | null>(null);
   const [isAddMedModalOpen, setIsAddMedModalOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
@@ -720,6 +734,90 @@ export function TodayView() {
 
   const allDosesTaken = doses.length > 0 && doses.every((d) => d.status === 'taken');
 
+  const handleReadNextDose = useCallback(() => {
+    if (!nextDose) {
+      const msg = allDosesTaken
+        ? 'All of today’s medicines are already marked taken.'
+        : 'You have no medicines scheduled for today.';
+      setVoiceFeedback(msg);
+      setLiveMessage(msg);
+      return;
+    }
+    const msg = `Next medicine: ${nextDose.medicationName} ${nextDose.dosage}. ${nextDose.instructions || ''}`.trim();
+    setVoiceFeedback(msg);
+    setLiveMessage(msg);
+    if (userProfile?.accessibilityPreferences?.soundEnabled !== false) {
+      speakReminder(nextDose.medicationName, nextDose.dosage);
+    }
+  }, [nextDose, allDosesTaken, userProfile?.accessibilityPreferences?.soundEnabled]);
+
+  const handleVoiceCommandIntent = useCallback(
+    (transcript: string, intent: VoiceCommandIntent) => {
+      if (intent === 'read_next') {
+        handleReadNextDose();
+        return;
+      }
+      if (intent === 'list_today') {
+        const summary =
+          doses.length === 0
+            ? 'No medicines scheduled today.'
+            : `You have ${doses.length} doses today: ${doses
+                .map((d) => `${d.medicationName} (${d.status})`)
+                .join(', ')}.`;
+        setVoiceFeedback(summary);
+        setLiveMessage(summary);
+        return;
+      }
+      if (intent === 'call_caregiver') {
+        setIsHelpModalOpen(true);
+        setVoiceFeedback('Opened Help and Caregiver contact options.');
+        return;
+      }
+      if ((intent === 'mark_taken' || intent === 'snooze') && nextDose) {
+        setPendingVoiceConfirm({
+          action: intent,
+          doseId: nextDose.id,
+          medicationName: nextDose.medicationName,
+          dosage: nextDose.dosage,
+        });
+        const promptMsg =
+          intent === 'mark_taken'
+            ? `You are marking ${nextDose.medicationName} (${nextDose.dosage}) as taken. Please confirm.`
+            : `You are snoozing ${nextDose.medicationName} (${nextDose.dosage}) for 10 minutes. Please confirm.`;
+        setVoiceFeedback(promptMsg);
+        setLiveMessage(promptMsg);
+        return;
+      }
+      const fallback = `Heard "${transcript}". Try saying "What medicine is next?" or "Mark as taken".`;
+      setVoiceFeedback(fallback);
+      setLiveMessage(fallback);
+    },
+    [doses, nextDose, handleReadNextDose]
+  );
+
+  const handleVoiceAssistClick = () => {
+    if (!isSpeechRecognitionSupported()) {
+      handleReadNextDose();
+      return;
+    }
+    setIsListeningVoice(true);
+    setVoiceFeedback('Listening… try "What medicine is next?" or "Mark as taken".');
+    listenForVoiceCommand({
+      onTranscript: (transcript, intent) => {
+        setIsListeningVoice(false);
+        handleVoiceCommandIntent(transcript, intent);
+      },
+      onError: (msg) => {
+        setIsListeningVoice(false);
+        setVoiceFeedback(msg);
+        handleReadNextDose();
+      },
+      onEnd: () => {
+        setIsListeningVoice(false);
+      },
+    });
+  };
+
   return (
     <AppShell>
       <div className="max-w-lg mx-auto px-4 py-6 pb-24">
@@ -752,6 +850,94 @@ export function TodayView() {
             </button>
           </div>
         </header>
+
+        {/* Phase 7: Senior Assist Bar (Voice Readout, Voice Command, & Quick Help) */}
+        <section
+          data-testid="senior-assist-bar"
+          aria-label="Voice and Help shortcuts"
+          className="mb-5 flex flex-wrap items-center gap-2"
+        >
+          <button
+            type="button"
+            onClick={handleVoiceAssistClick}
+            disabled={isListeningVoice}
+            className="min-h-touch min-w-touch min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-btn border border-slate-300 bg-surface text-ink-primary text-xs sm:text-sm font-semibold hover:bg-slate-50 focus:outline-none focus:ring-[3px] focus:ring-focus transition-colors"
+          >
+            <Mic className="w-4 h-4 text-brand-teal" aria-hidden="true" />
+            <span>{isListeningVoice ? 'Listening…' : 'Voice Assist'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleReadNextDose}
+            className="min-h-touch min-w-touch min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-btn border border-slate-300 bg-surface text-ink-primary text-xs sm:text-sm font-semibold hover:bg-slate-50 focus:outline-none focus:ring-[3px] focus:ring-focus transition-colors"
+          >
+            <Volume2 className="w-4 h-4 text-brand-teal" aria-hidden="true" />
+            <span>Read Next</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsHelpModalOpen(true)}
+            className="min-h-touch min-w-touch min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-btn border border-slate-300 bg-surface text-ink-primary text-xs sm:text-sm font-semibold hover:bg-slate-50 focus:outline-none focus:ring-[3px] focus:ring-focus transition-colors"
+          >
+            <HelpCircle className="w-4 h-4 text-brand-teal" aria-hidden="true" />
+            <span>Help</span>
+          </button>
+        </section>
+
+        {voiceFeedback && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-4 rounded-btn border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-sm text-ink-primary"
+          >
+            {voiceFeedback}
+          </div>
+        )}
+
+        {pendingVoiceConfirm && (
+          <div
+            role="alertdialog"
+            aria-label="Confirm voice action"
+            data-testid="voice-confirm-banner"
+            className="mb-5 rounded-card border-2 border-brand-teal bg-surface p-4 shadow-sm space-y-3"
+          >
+            <p className="text-sm font-bold text-ink-primary">
+              {pendingVoiceConfirm.action === 'mark_taken'
+                ? `You are marking ${pendingVoiceConfirm.medicationName} (${pendingVoiceConfirm.dosage}) as taken. Is that correct?`
+                : `You are snoozing ${pendingVoiceConfirm.medicationName} (${pendingVoiceConfirm.dosage}) for 10 minutes. Is that correct?`}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const pending = pendingVoiceConfirm;
+                  setPendingVoiceConfirm(null);
+                  setVoiceFeedback(null);
+                  if (pending.action === 'mark_taken') {
+                    void handleTaken(pending.doseId);
+                  } else {
+                    void handleSnooze(pending.doseId);
+                  }
+                }}
+                className="min-h-touch min-w-touch min-h-[44px] px-4 py-2 rounded-btn bg-brand-teal text-white text-sm font-bold hover:bg-brand-teal-dark focus:outline-none focus:ring-[3px] focus:ring-focus"
+              >
+                Yes, Confirm
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingVoiceConfirm(null);
+                  setVoiceFeedback('Voice action cancelled.');
+                }}
+                className="min-h-touch min-w-touch min-h-[44px] px-4 py-2 rounded-btn border border-slate-300 bg-surface text-ink-primary text-sm font-semibold hover:bg-slate-50 focus:outline-none focus:ring-[3px] focus:ring-focus"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Aria live region for confirmations */}
         <div
@@ -1139,6 +1325,57 @@ export function TodayView() {
           >
             Undo
           </button>
+        </div>
+      )}
+
+      {/* Accessible Help & Caregiver Contact Modal */}
+      {isHelpModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="senior-help-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsHelpModalOpen(false);
+          }}
+        >
+          <div className="w-full max-w-md rounded-card bg-surface border border-slate-200 p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 id="senior-help-title" className="text-lg font-bold text-ink-primary">
+                Need Help?
+              </h2>
+              <button
+                type="button"
+                onClick={() => setIsHelpModalOpen(false)}
+                aria-label="Close Help dialog"
+                className="min-h-touch min-w-touch min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-btn text-ink-secondary hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <p className="text-sm text-ink-secondary">
+              Tap the large green <strong>Taken</strong> button after taking your medicine, or tap <strong>Remind Me in 10 min</strong> if you need more time.
+            </p>
+
+            {careCircle?.patientPhone && (
+              <a
+                href={`tel:${careCircle.patientPhone}`}
+                className="min-h-touch min-w-touch min-h-[44px] w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-btn bg-brand-teal text-white text-sm font-bold hover:bg-brand-teal-dark"
+              >
+                <Phone className="w-4 h-4" aria-hidden="true" />
+                <span>Call Caregiver ({careCircle.members?.[0]?.displayName || 'Family'})</span>
+              </a>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setIsHelpModalOpen(false)}
+              className="min-h-touch min-w-touch min-h-[44px] w-full px-4 py-2 rounded-btn border border-slate-300 bg-surface text-ink-primary text-sm font-semibold hover:bg-slate-50"
+            >
+              Close
+            </button>
+          </div>
         </div>
       )}
 
