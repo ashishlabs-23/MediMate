@@ -293,24 +293,27 @@ export function CaregiverDashboard() {
   const last7Dates = useMemo(() => getLast7Dates(date), [date]);
 
   const canWriteSchedule = useMemo(() => {
-    if (isDemoSession) return true;
+    if (isDemoOrMockPatient) return true;
     if (!currentUid || currentUid === patientId) return true;
-    const member = careCircle?.members?.find((m) => m.userId === currentUid);
-    if (member && Array.isArray(member.permissions) && !member.permissions.includes('write_schedule')) {
-      return false;
-    }
-    return true;
-  }, [isDemoSession, currentUid, patientId, careCircle?.members]);
+    const member = careCircle?.members?.find(
+      (m) => m.userId === currentUid && m.status === 'active'
+    );
+    if (!member) return false;
+    return Array.isArray(member.permissions) && member.permissions.includes('write_schedule');
+  }, [isDemoOrMockPatient, currentUid, patientId, careCircle?.members]);
 
   const canConfirmDoses = useMemo(() => {
-    if (!isDemoOrMockPatient && isCaregiverRole && currentUid && patientId && patientId !== currentUid) {
-      const member = careCircle?.members?.find((m) => m.userId === currentUid);
-      if (member && Array.isArray(member.permissions) && !(member.permissions as string[]).includes('confirm_doses')) {
-        return false;
-      }
-    }
-    return true;
-  }, [isDemoOrMockPatient, isCaregiverRole, currentUid, patientId, careCircle?.members]);
+    if (isDemoOrMockPatient) return true;
+    if (!currentUid || currentUid === patientId) return true;
+    const member = careCircle?.members?.find(
+      (m) => m.userId === currentUid && m.status === 'active'
+    );
+    if (!member) return false;
+    return (
+      Array.isArray(member.permissions) &&
+      (member.permissions as string[]).includes('confirm_doses')
+    );
+  }, [isDemoOrMockPatient, currentUid, patientId, careCircle?.members]);
 
   const handlePairSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -506,6 +509,7 @@ export function CaregiverDashboard() {
   // Handler to manually resolve an unconfirmed dose
   const handleMarkResolved = async (doseId: string) => {
     if (!canConfirmDoses) return;
+    const previousDose = doses.find((d) => d.id === doseId);
     demoDoseMutatedRef.current = true;
     const now = Timestamp.now();
     // Optimistic local state update
@@ -522,6 +526,8 @@ export function CaregiverDashboard() {
       )
     );
 
+    if (isDemoSession) return;
+
     try {
       await updateDoseLog(doseId, {
         status: 'taken',
@@ -529,7 +535,11 @@ export function CaregiverDashboard() {
         takenBy: currentUid || 'caregiver',
       });
     } catch (err) {
-      console.warn('Backend update notice (offline/demo mode):', err);
+      console.warn('Dose resolution failed:', err);
+      if (previousDose) {
+        setDoses((prev) => prev.map((d) => (d.id === doseId ? previousDose : d)));
+      }
+      setErrorMsg('This change was not saved. Check your connection or permissions.');
     }
   };
 
@@ -758,11 +768,15 @@ export function CaregiverDashboard() {
       await inviteCareCircleMember(patientId, member);
       applyOptimisticInvite();
     } catch (err) {
-      if (!isDemo && !isDemoSession && isPermissionDeniedError(err)) {
+      if (isDemoSession) {
+        applyOptimisticInvite();
+        return;
+      }
+      if (isPermissionDeniedError(err)) {
         throw err;
       }
-      console.warn('Care circle invite notice (offline/demo mode):', err);
-      applyOptimisticInvite();
+      console.warn('Care circle invite failed:', err);
+      throw new Error('The invite was not saved. Please check your connection and try again.');
     }
   }
 

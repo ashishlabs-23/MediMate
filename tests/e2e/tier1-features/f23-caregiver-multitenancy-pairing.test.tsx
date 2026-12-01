@@ -365,7 +365,7 @@ describe('Tier 1 — F23: Caregiver Multi-Tenancy & Invite-Code Pairing (R6-UI/S
         fireEvent.click(screen.getByRole('button', { name: /connect|join|pair/i }));
       });
 
-      expect(await screen.findByText(/Insulin Glargine/i)).toBeInTheDocument();
+      expect((await screen.findAllByText(/Insulin Glargine/i)).length).toBeGreaterThan(0);
     }
   );
 

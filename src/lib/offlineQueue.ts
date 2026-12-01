@@ -17,6 +17,48 @@ export interface OfflineActionItem {
 
 export const OFFLINE_QUEUE_EVENT = 'medimate:offline-queue-updated';
 
+const NON_RETRYABLE_CODES = new Set([
+  'permission-denied',
+  'invalid-argument',
+  'not-found',
+  'failed-precondition',
+  'already-exists',
+  'unauthenticated',
+]);
+
+const RETRYABLE_CODES = new Set([
+  'unavailable',
+  'deadline-exceeded',
+  'aborted',
+  'resource-exhausted',
+]);
+
+export function isRetryableNetworkError(err: unknown): boolean {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return true;
+  }
+  if (err && typeof err === 'object' && 'code' in err) {
+    const code = String((err as { code?: unknown }).code ?? '').toLowerCase();
+    if (NON_RETRYABLE_CODES.has(code)) return false;
+    if (RETRYABLE_CODES.has(code)) return true;
+  }
+  if (err instanceof Error) {
+    const msg = err.message.toLowerCase();
+    if (msg.includes('permission') || msg.includes('insufficient')) {
+      return false;
+    }
+    if (
+      msg.includes('network') ||
+      msg.includes('offline') ||
+      msg.includes('fetch') ||
+      msg.includes('timeout')
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function queueKey(userId: string): string {
   return `medimate_offline_queue_${userId}`;
 }

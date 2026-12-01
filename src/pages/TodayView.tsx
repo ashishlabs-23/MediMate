@@ -27,6 +27,7 @@ import {
 import {
   enqueueOfflineAction,
   flushOfflineQueue,
+  isRetryableNetworkError,
   markSyncedNow,
 } from '../lib/offlineQueue';
 import { generateTodayLogs, generateTodayLogsForMedication } from '../lib/generateTodayLogs';
@@ -377,13 +378,18 @@ export function TodayView() {
           markSyncedNow(effectivePatientId);
         })
         .catch((err: unknown) => {
-          console.warn('Backend update notice (queued for offline sync):', err);
-          enqueueOfflineAction({
-            userId: effectivePatientId,
-            doseId,
-            actionType,
-            payload: serializedPayload,
-          });
+          if (isRetryableNetworkError(err)) {
+            console.warn('Network unavailable, queued dose update for offline sync:', err);
+            enqueueOfflineAction({
+              userId: effectivePatientId,
+              doseId,
+              actionType,
+              payload: serializedPayload,
+            });
+            return;
+          }
+          console.warn('Dose update rejected by backend:', err);
+          setErrorMsg('This change was not saved. Check your connection or permissions.');
         });
     },
     [isDemoSession, date, effectivePatientId]
@@ -711,15 +717,47 @@ export function TodayView() {
       }
 
       if (!isDemoSession) {
+        const snoozePatch: DoseUpdatePatch = {
+          status: result.nextStatus as DoseStatus,
+          snoozeCount: result.snoozeCount,
+          snoozedAt: Timestamp.fromDate(now),
+          snoozeUntil: result.snoozeUntil ? Timestamp.fromDate(result.snoozeUntil) : null,
+        };
         try {
-          await updateDoseLog(doseId, {
-            status: result.nextStatus as DoseStatus,
-            snoozeCount: result.snoozeCount,
-            snoozedAt: Timestamp.fromDate(now),
-            snoozeUntil: result.snoozeUntil ? Timestamp.fromDate(result.snoozeUntil) : null,
-          });
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            enqueueOfflineAction({
+              userId: effectivePatientId,
+              doseId,
+              actionType: 'snooze',
+              payload: {
+                status: snoozePatch.status,
+                snoozeCount: snoozePatch.snoozeCount ?? 1,
+                snoozedAtMs: now.getTime(),
+                snoozeUntilMs: result.snoozeUntil ? result.snoozeUntil.getTime() : null,
+              },
+            });
+          } else {
+            await updateDoseLog(doseId, snoozePatch);
+            markSyncedNow(effectivePatientId);
+          }
         } catch (err) {
-          console.warn('Backend snooze notice (offline/demo mode):', err);
+          if (isRetryableNetworkError(err)) {
+            enqueueOfflineAction({
+              userId: effectivePatientId,
+              doseId,
+              actionType: 'snooze',
+              payload: {
+                status: snoozePatch.status,
+                snoozeCount: snoozePatch.snoozeCount ?? 1,
+                snoozedAtMs: now.getTime(),
+                snoozeUntilMs: result.snoozeUntil ? result.snoozeUntil.getTime() : null,
+              },
+            });
+          } else {
+            console.warn('Snooze update failed:', err);
+            setDoses((prev) => prev.map((d) => (d.id === doseId ? dose : d)));
+            setErrorMsg('Snooze was not saved. Please check your permissions or try again.');
+          }
         }
       }
     },
