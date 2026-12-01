@@ -138,6 +138,7 @@ export function CaregiverDashboard() {
   const [historyDoses, setHistoryDoses] = useState<DoseLogDocument[]>([]);
   const [linkedCircles, setLinkedCircles] = useState<CareCircleDocument[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
+  const [acknowledgedDoseIds, setAcknowledgedDoseIds] = useState<Record<string, boolean>>({});
   const [patientProfile, setPatientProfile] = useState<UserDocument | null>(null);
   const [inviteCodeInput, setInviteCodeInput] = useState('');
   const [isPairing, setIsPairing] = useState(false);
@@ -921,22 +922,40 @@ export function CaregiverDashboard() {
                   1,
                   Math.round((Date.now() - d.scheduledTime.toMillis()) / 60000)
                 );
+                const isPrimaryEscalation = overdueMinutes >= 60;
+                const isAcknowledged = Boolean(acknowledgedDoseIds[d.id]);
                 return (
                   <div
                     key={d.id}
                     className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-white/70 rounded-btn border border-red-200"
                   >
                     <div>
-                      <p className="font-bold text-ink-primary text-base">
-                        {d.medicationName} ({d.dosage})
-                      </p>
-                      <p className="text-sm text-alert font-medium">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-bold text-ink-primary text-base">
+                          {d.medicationName} ({d.dosage})
+                        </p>
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                            isPrimaryEscalation
+                              ? 'bg-red-100 text-red-900 border border-red-300'
+                              : 'bg-amber-100 text-amber-900 border border-amber-300'
+                          }`}
+                        >
+                          {isPrimaryEscalation ? 'Primary Escalation (60m+)' : 'Care Circle Alert'}
+                        </span>
+                        {isAcknowledged && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-ink-secondary">
+                            Acknowledged
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm text-alert font-medium mt-0.5">
                         Scheduled for {formatTime(d.scheduledTime)} · Overdue by {overdueMinutes} minutes
                       </p>
                     </div>
 
-                    {/* Action buttons: Call Patient + Mark Resolved */}
-                    <div className="flex items-center gap-2 shrink-0">
+                    {/* Action buttons: Call Patient + Acknowledge + Mark Resolved */}
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                       {patientPhone && (
                         <a
                           href={`tel:${patientPhone}`}
@@ -951,6 +970,23 @@ export function CaregiverDashboard() {
                         >
                           📞 Call {patientName.split(' ')[0]}
                         </a>
+                      )}
+
+                      {!isAcknowledged && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAcknowledgedDoseIds((prev) => ({ ...prev, [d.id]: true }))
+                          }
+                          className="
+                            min-h-[44px] px-3 py-2 rounded-btn
+                            bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold
+                            hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2
+                            transition-colors
+                          "
+                        >
+                          Acknowledge
+                        </button>
                       )}
 
                       {canConfirmDoses && (

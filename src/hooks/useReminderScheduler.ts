@@ -24,6 +24,7 @@ import { getDoseLog, updateDoseLog } from '../lib/firestore';
 import { registerFcmToken } from '../lib/firebase';
 import { GENTLE_REMINDER_OFFSET_MS, ESCALATION_OFFSET_MS, SNOOZE_DURATION_MS } from '../domain/intervals';
 import { playDueAlertTone, speakReminder } from '../lib/sound';
+import { getEscalationPolicy, isWithinQuietHours } from '../lib/escalationPolicy';
 import type { DoseLogDocument } from '../types/firestore';
 
 // Notification permission is requested once and remembered.
@@ -47,7 +48,15 @@ async function ensureNotificationPermission(patientId?: string): Promise<boolean
   return result === 'granted';
 }
 
-function showNotification(title: string, body: string, tag: string): void {
+function showNotification(
+  title: string,
+  body: string,
+  tag: string,
+  patientId?: string
+): void {
+  if (patientId && isWithinQuietHours(new Date(), getEscalationPolicy(patientId))) {
+    return;
+  }
   if (!('serviceWorker' in navigator)) {
     // Fallback: direct Notification (requires tab focus)
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {

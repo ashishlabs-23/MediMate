@@ -10,9 +10,14 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, Contrast, Type, User, Vibrate, Volume2, X } from 'lucide-react';
+import { Bell, BellOff, Contrast, Moon, Type, User, Vibrate, Volume2, X } from 'lucide-react';
 import type { AccessibilityPreferences } from '../../types/firestore';
 import { registerFcmToken } from '../../lib/firebase';
+import {
+  getEscalationPolicy,
+  saveEscalationPolicy,
+  type EscalationPolicy,
+} from '../../lib/escalationPolicy';
 import { playDueAlertTone, speakReminder } from '../../lib/sound';
 import { useAuthContext, type AuthContextValue } from '../../contexts/AuthContext';
 
@@ -70,6 +75,9 @@ export function SettingsModal({
   );
   const [isRequestingPermission, setIsRequestingPermission] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  const [escalationPolicy, setEscalationPolicy] = useState<EscalationPolicy>(() =>
+    getEscalationPolicy(userId)
+  );
 
   const authCtx = useOptionalAuthContext();
   const userProfile = authCtx?.userProfile;
@@ -471,6 +479,87 @@ export function SettingsModal({
                 </div>
               </div>
             </div>
+          </section>
+
+          {/* Quiet Hours & Escalation Policy (Phase 6) */}
+          <section
+            data-testid="quiet-hours-section"
+            aria-labelledby="quiet-hours-heading"
+            className="rounded-btn border border-slate-200 bg-slate-50/70 p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <Moon className="w-5 h-5 text-brand-teal shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <h3 id="quiet-hours-heading" className="text-sm font-semibold text-ink-primary">
+                    Quiet Hours &amp; Escalation
+                  </h3>
+                  <p className="text-xs text-ink-secondary mt-0.5">
+                    Suppresses non-urgent reminder chimes overnight (T+{escalationPolicy.gentleReminderMinutes}m → T+{escalationPolicy.caregiverAlertMinutes}m → T+{escalationPolicy.primaryEscalationMinutes}m primary).
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-pressed={escalationPolicy.quietHoursEnabled}
+                aria-label="Toggle Quiet Hours"
+                onClick={() => {
+                  const next = {
+                    ...escalationPolicy,
+                    quietHoursEnabled: !escalationPolicy.quietHoursEnabled,
+                  };
+                  setEscalationPolicy(next);
+                  if (userId) saveEscalationPolicy(userId, next);
+                  setAnnouncement(
+                    `Quiet Hours ${next.quietHoursEnabled ? 'enabled' : 'disabled'}`
+                  );
+                }}
+                className={`min-h-touch min-w-touch min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-btn border text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2 ${
+                  escalationPolicy.quietHoursEnabled
+                    ? 'bg-brand-teal text-white border-brand-teal'
+                    : 'bg-white text-ink-primary border-slate-300 hover:bg-slate-100'
+                }`}
+              >
+                {escalationPolicy.quietHoursEnabled ? 'On' : 'Off'}
+              </button>
+            </div>
+
+            {escalationPolicy.quietHoursEnabled && (
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label htmlFor="quiet-start" className="block text-xs font-medium text-ink-secondary mb-1">
+                    Quiet From
+                  </label>
+                  <input
+                    id="quiet-start"
+                    type="time"
+                    value={escalationPolicy.quietHoursStart}
+                    onChange={(e) => {
+                      const next = { ...escalationPolicy, quietHoursStart: e.target.value };
+                      setEscalationPolicy(next);
+                      if (userId) saveEscalationPolicy(userId, next);
+                    }}
+                    className="w-full min-h-[44px] px-2.5 py-1.5 rounded-btn border border-slate-300 bg-surface text-ink-primary text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="quiet-end" className="block text-xs font-medium text-ink-secondary mb-1">
+                    Until
+                  </label>
+                  <input
+                    id="quiet-end"
+                    type="time"
+                    value={escalationPolicy.quietHoursEnd}
+                    onChange={(e) => {
+                      const next = { ...escalationPolicy, quietHoursEnd: e.target.value };
+                      setEscalationPolicy(next);
+                      if (userId) saveEscalationPolicy(userId, next);
+                    }}
+                    className="w-full min-h-[44px] px-2.5 py-1.5 rounded-btn border border-slate-300 bg-surface text-ink-primary text-sm"
+                  />
+                </div>
+              </div>
+            )}
           </section>
 
           {/* Screen reader live announcement */}
