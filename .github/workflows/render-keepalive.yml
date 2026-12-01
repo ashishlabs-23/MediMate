@@ -1,0 +1,28 @@
+name: Render Backend Keep-Alive
+
+on:
+  schedule:
+    # Ping every 5 minutes to prevent Render free-tier sleep (15m inactivity timeout)
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping-render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Render /ping and trigger due-doses job if configured
+        env:
+          RENDER_BACKEND_URL: ${{ secrets.RENDER_BACKEND_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$RENDER_BACKEND_URL" ]; then
+            echo "RENDER_BACKEND_URL secret not set; skipping keep-alive ping."
+            exit 0
+          fi
+          BASE_URL="${RENDER_BACKEND_URL%/}"
+          curl -fsS --max-time 20 "${BASE_URL}/ping"
+          echo ""
+          if [ -n "$CRON_SECRET" ]; then
+            curl -fsS --max-time 30 -X POST "${BASE_URL}/api/jobs/check-due-doses" -H "x-cron-secret: ${CRON_SECRET}"
+            echo ""
+          fi
