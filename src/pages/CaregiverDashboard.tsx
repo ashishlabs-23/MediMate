@@ -32,7 +32,13 @@ import {
   subscribeToCareCirclesForCaregiver,
 } from '../lib/careCircleService';
 import { estimateRefillStatus } from '../lib/refillEstimator';
-import { formatTimestampInTimezone, todayInTimezone } from '../lib/timezone';
+import { formatTimestampInTimezone, todayInTimezone, weekdayInTimezone } from '../lib/timezone';
+import {
+  enqueueOfflineAction,
+  flushOfflineQueue,
+  isRetryableNetworkError,
+  markSyncedNow,
+} from '../lib/offlineQueue';
 import {
   generateTodayLogs,
   generateTodayLogsForMedication,
@@ -478,6 +484,66 @@ export function CaregiverDashboard() {
     return () => window.removeEventListener(DEMO_SYNC_EVENT, handleSync);
   }, [isDemoOrMockPatient, patientId, date]);
 
+  // Flush queued caregiver medication edits & active toggles when connectivity returns
+  useEffect(() => {
+    if (isDemoSession || !currentUid) return;
+
+    const runFlush = async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      const result = await flushOfflineQueue(currentUid, async (item) => {
+        if (item.actionType === 'med_update') {
+          const { updates, reconcile } = item.payload as {
+            updates: Parameters<typeof updateMedication>[1];
+            reconcile?: {
+              patientId: string;
+              date: string;
+              options: Parameters<typeof reconcileDoseLogsAfterEdit>[3];
+            };
+          };
+          await updateMedication(item.doseId, updates);
+          if (reconcile) {
+            await reconcileDoseLogsAfterEdit(
+              item.doseId,
+              reconcile.patientId,
+              reconcile.date,
+              reconcile.options
+            );
+          }
+          return;
+        }
+        if (item.actionType === 'med_toggle_active') {
+          const { nextActive, patientId: targetPatientId, date: targetDate, medForTodayLogs } =
+            item.payload as {
+              nextActive: boolean;
+              patientId?: string;
+              date: string;
+              medForTodayLogs?: MedicationDocument | null;
+            };
+          await setMedicationActive(item.doseId, nextActive);
+          if (nextActive && medForTodayLogs) {
+            await generateTodayLogsForMedication({ ...medForTodayLogs, active: true }).catch(() => 0);
+          } else if (targetPatientId) {
+            await reconcileDoseLogsAfterEdit(item.doseId, targetPatientId, targetDate, {
+              scheduleAppliesToTargetDate: false,
+            }).catch(() => undefined);
+          }
+          return;
+        }
+        throw new Error('Unhandled action type in CaregiverDashboard');
+      });
+      if (result.synced > 0) {
+        markSyncedNow(currentUid);
+      }
+    };
+
+    void runFlush();
+    const handleOnline = () => {
+      void runFlush();
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [isDemoSession, currentUid]);
+
   // Handler to manually resolve an unconfirmed dose
   const handleMarkResolved = async (doseId: string) => {
     if (!canConfirmDoses) return;
@@ -628,34 +694,53 @@ export function CaregiverDashboard() {
         if (isDemoSession) return;
       }
 
+      const updates = {
+        name: payload.name,
+        dosage: payload.dosage,
+        instructions: payload.instructions,
+        schedule,
+        shape: payload.shape,
+        color: payload.color,
+        ...(payload.tabletsRemaining !== undefined
+          ? { tabletsRemaining: payload.tabletsRemaining }
+          : {}),
+      };
+      const reconcileOptions = {
+        name: payload.name,
+        dosage: payload.dosage,
+        instructions: payload.instructions,
+        color: payload.color,
+        shape: payload.shape,
+        newTimes: payload.times,
+        timeZone: patientTimeZone,
+        scheduleAppliesToTargetDate:
+          schedule.startDate <= date &&
+          (!schedule.endDate || schedule.endDate >= date) &&
+          (schedule.frequency === 'daily' ||
+            (schedule.daysOfWeek ?? []).includes(weekdayInTimezone(date, patientTimeZone))),
+      };
+
       try {
-        await updateMedication(existingId, {
-          name: payload.name,
-          dosage: payload.dosage,
-          instructions: payload.instructions,
-          schedule,
-          shape: payload.shape,
-          color: payload.color,
-          ...(payload.tabletsRemaining !== undefined
-            ? { tabletsRemaining: payload.tabletsRemaining }
-            : {}),
-        });
+        await updateMedication(existingId, updates);
         // Reconcile today's Firestore dose logs so the timeline reflects the new schedule times.
-        await reconcileDoseLogsAfterEdit(existingId, patientId, date, {
-          name: payload.name,
-          dosage: payload.dosage,
-          instructions: payload.instructions,
-          color: payload.color,
-          shape: payload.shape,
-          newTimes: payload.times,
-          timeZone: patientTimeZone,
-          scheduleAppliesToTargetDate:
-            schedule.startDate <= date &&
-            (!schedule.endDate || schedule.endDate >= date) &&
-            (schedule.frequency === 'daily' ||
-              (schedule.daysOfWeek ?? []).includes(new Date(`${date}T12:00:00`).getDay())),
-        });
+        await reconcileDoseLogsAfterEdit(existingId, patientId, date, reconcileOptions);
       } catch (err) {
+        if (!isDemoSession && currentUid && isRetryableNetworkError(err)) {
+          enqueueOfflineAction({
+            userId: currentUid,
+            doseId: existingId,
+            actionType: 'med_update',
+            payload: {
+              updates,
+              reconcile: {
+                patientId,
+                date,
+                options: reconcileOptions,
+              },
+            },
+          });
+          return;
+        }
         console.warn('Medication update failed:', err);
         throw err;
       }
@@ -725,6 +810,32 @@ export function CaregiverDashboard() {
         }).catch(() => undefined);
       }
     } catch (err) {
+      if (!isDemoSession && currentUid && isRetryableNetworkError(err)) {
+        enqueueOfflineAction({
+          userId: currentUid,
+          doseId: med.id,
+          actionType: 'med_toggle_active',
+          payload: {
+            nextActive,
+            patientId,
+            date,
+            medForTodayLogs: nextActive
+              ? {
+                  id: med.id,
+                  patientId: med.patientId,
+                  name: med.name,
+                  dosage: med.dosage,
+                  instructions: med.instructions,
+                  schedule: med.schedule,
+                  shape: med.shape,
+                  color: med.color,
+                  active: true,
+                }
+              : null,
+          },
+        });
+        return;
+      }
       console.warn('Medication active toggle failed:', err);
       setMedications((prev) =>
         prev.map((m) =>

@@ -100,6 +100,11 @@ service cloud.firestore {
         && (!('role' in resource.data) || request.resource.data.role == resource.data.role);
 
       allow delete: if false;
+
+      // Private device push tokens are readable and writable only by the owning user.
+      match /private/{docId} {
+        allow read, write: if isAuthed() && uid() == userId;
+      }
     }
 
     // Username claims are private to authenticated lookups and can only be created once.

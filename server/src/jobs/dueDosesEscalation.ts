@@ -284,11 +284,26 @@ async function sendFCMAlert(
   try {
     const tokenOwners = new Map<string, Set<string>>();
 
-    const userSnap = await db.collection('users').doc(dose.patientId).get();
-    if (userSnap.exists) {
-      const userData = userSnap.data() as { fcmTokens?: unknown };
-      addTokensForOwner(tokenOwners, dose.patientId, userData?.fcmTokens);
-    }
+    const collectTokensForUid = async (uid: string): Promise<boolean> => {
+      const userDoc = db.collection('users').doc(uid);
+      const userSnap = await userDoc.get();
+      if (userSnap.exists) {
+        const userData = userSnap.data() as { fcmTokens?: unknown };
+        addTokensForOwner(tokenOwners, uid, userData?.fcmTokens);
+      }
+      try {
+        const privateSnap = await userDoc.collection('private').doc('push_tokens').get();
+        if (privateSnap.exists) {
+          const privateData = privateSnap.data() as { fcmTokens?: unknown };
+          addTokensForOwner(tokenOwners, uid, privateData?.fcmTokens);
+        }
+      } catch {
+        // Mock DBs in unit/boundary tests may not implement subcollections.
+      }
+      return userSnap.exists;
+    };
+
+    const patientDocExists = await collectTokensForUid(dose.patientId);
 
     if (type === 'escalation') {
       const circleSnap = await db.collection('care_circles').doc(dose.patientId).get();
@@ -298,16 +313,12 @@ async function sendFCMAlert(
           ? circleData.caregiverIds.filter((id: unknown): id is string => typeof id === 'string')
           : [];
         for (const cgId of caregiverIds) {
-          const cgSnap = await db.collection('users').doc(cgId).get();
-          if (cgSnap.exists) {
-            const cgData = cgSnap.data() as { fcmTokens?: unknown };
-            addTokensForOwner(tokenOwners, cgId, cgData?.fcmTokens);
-          }
+          await collectTokensForUid(cgId);
         }
       }
     }
 
-    if (!userSnap.exists && tokenOwners.size === 0) {
+    if (!patientDocExists && tokenOwners.size === 0) {
       return { success: false, error: 'Patient user document not found' };
     }
 
@@ -408,20 +419,30 @@ async function sendFCMAlert(
 
     for (const [uid, badTokensSet] of badTokensByUid.entries()) {
       const badTokens = Array.from(badTokensSet);
+      const userDoc = db.collection('users').doc(uid);
       try {
-        await db
-          .collection('users')
-          .doc(uid)
-          .update({
-            fcmTokens: admin.firestore.FieldValue.arrayRemove(...badTokens),
-            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-          });
+        await userDoc.update({
+          fcmTokens: admin.firestore.FieldValue.arrayRemove(...badTokens),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
       } catch (cleanupErr) {
         const cleanupMsg =
           cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr);
         console.warn(
           `[dueDosesEscalation] Failed to clean stale FCM tokens for user ${uid}: ${cleanupMsg}`
         );
+      }
+      try {
+        const privateRef = userDoc.collection('private').doc('push_tokens');
+        const privateSnap = await privateRef.get();
+        if (privateSnap.exists) {
+          await privateRef.update({
+            fcmTokens: admin.firestore.FieldValue.arrayRemove(...badTokens),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+        }
+      } catch {
+        // Mock DBs or missing private/push_tokens doc can be ignored safely.
       }
     }
 

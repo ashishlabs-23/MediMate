@@ -2,7 +2,7 @@
  * offlineQueue — Local-first idempotent action queue for offline dose confirmations/snoozes.
  */
 
-export type OfflineActionType = 'taken' | 'snooze';
+export type OfflineActionType = 'taken' | 'snooze' | 'med_update' | 'med_toggle_active';
 
 export interface OfflineActionItem {
   actionId: string;

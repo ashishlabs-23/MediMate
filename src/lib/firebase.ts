@@ -22,7 +22,6 @@ import {
   persistentMultipleTabManager,
   serverTimestamp,
   setDoc,
-  updateDoc,
   type Firestore,
 } from 'firebase/firestore';
 import { getMessaging, getToken, isSupported, type Messaging } from 'firebase/messaging';
@@ -137,22 +136,15 @@ export async function registerFcmToken(uid: string): Promise<string | null> {
       return null;
     }
 
-    const userRef = doc(db, 'users', uid);
-    try {
-      await updateDoc(userRef, {
+    const privateTokensRef = doc(db, 'users', uid, 'private', 'push_tokens');
+    await setDoc(
+      privateTokensRef,
+      {
         fcmTokens: arrayUnion(token),
         updatedAt: serverTimestamp(),
-      });
-    } catch {
-      await setDoc(
-        userRef,
-        {
-          fcmTokens: arrayUnion(token),
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
-    }
+      },
+      { merge: true }
+    );
 
     return token;
   } catch (err) {

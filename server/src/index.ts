@@ -269,7 +269,7 @@ export function startInternalCron(adminContext: FirebaseAdminContext): Scheduled
   );
 
   const dueCheckTask = cron.schedule(
-    '*/5 * * * *',
+    '* * * * *',
     () => {
       if (!adminContext.isInitialized || !adminContext.db) {
         console.warn('[cron] Skipping check-due-doses: Firestore not initialized');

@@ -6,6 +6,7 @@ import {
   getLastSyncedAt,
   getOfflineQueue,
   getPendingOfflineCount,
+  isRetryableNetworkError,
 } from '../../src/lib/offlineQueue';
 import { checkMedicationConflicts } from '../../src/lib/medicationReconciliation';
 import type { MedicationDocument } from '../../src/types/firestore';
@@ -131,5 +132,45 @@ describe('Phase 4: checkMedicationConflicts', () => {
     );
 
     expect(warnings).toHaveLength(0);
+  });
+});
+
+describe('Caregiver offlineQueue actions', () => {
+  const cgUid = 'caregiver_offline_1';
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('queues and flushes med_update and med_toggle_active actions', async () => {
+    enqueueOfflineAction({
+      userId: cgUid,
+      doseId: 'med_101',
+      actionType: 'med_update',
+      payload: { updates: { dosage: '500mg' } },
+    });
+    enqueueOfflineAction({
+      userId: cgUid,
+      doseId: 'med_102',
+      actionType: 'med_toggle_active',
+      payload: { nextActive: false },
+    });
+
+    expect(getPendingOfflineCount(cgUid)).toBe(2);
+
+    const processed: string[] = [];
+    const result = await flushOfflineQueue(cgUid, async (item) => {
+      processed.push(`${item.actionType}:${item.doseId}`);
+    });
+
+    expect(result).toEqual({ synced: 2, remaining: 0 });
+    expect(processed).toEqual(['med_update:med_101', 'med_toggle_active:med_102']);
+    expect(getPendingOfflineCount(cgUid)).toBe(0);
+  });
+
+  it('treats permission-denied and validation errors as non-retryable', () => {
+    expect(isRetryableNetworkError({ code: 'permission-denied' })).toBe(false);
+    expect(isRetryableNetworkError({ code: 'invalid-argument' })).toBe(false);
+    expect(isRetryableNetworkError({ code: 'unavailable' })).toBe(true);
   });
 });
