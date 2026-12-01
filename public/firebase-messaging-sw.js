@@ -152,10 +152,12 @@ messaging.onBackgroundMessage((payload) => {
     body: payload.notification?.body ?? 'Please check your medications.',
     icon: '/icons/icon-192.png',
     badge: '/icons/icon-192.png',
-    tag: payload.data?.type ?? 'medimate-reminder',
+    tag: payload.data?.type ? `medimate-${payload.data.type}-${payload.data.doseId || 'dose'}` : 'medimate-reminder',
     data: payload.data,
-    requireInteraction: payload.data?.type === 'escalation',
-    vibrate: [200, 100, 200],
+    renotify: true,
+    silent: false,
+    requireInteraction: true,
+    vibrate: [300, 100, 300, 100, 300],
   };
 
   self.registration.showNotification(notificationTitle, notificationOptions);

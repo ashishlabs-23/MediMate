@@ -1,5 +1,8 @@
 import * as admin from 'firebase-admin';
 
+export const EARLY_WARNING_OFFSET_MS = 5 * 60 * 1000;
+export const REPEAT_2M_OFFSET_MS = 2 * 60 * 1000;
+export const REPEAT_5M_OFFSET_MS = 5 * 60 * 1000;
 export const GENTLE_REMINDER_OFFSET_MS = 15 * 60 * 1000;
 export const ESCALATION_OFFSET_MS = 30 * 60 * 1000;
 export const ESCALATION_LOOKBACK_MS = 48 * 60 * 60 * 1000;
@@ -23,12 +26,15 @@ export interface DoseLogData {
   snoozeUntil?: admin.firestore.Timestamp | Date | { seconds: number; nanoseconds?: number } | null;
   escalationAlertSent: boolean;
   followUpSent: boolean;
+  earlyWarningSent?: boolean;
+  followUp2mSent?: boolean;
+  followUp5mSent?: boolean;
   takenAt?: admin.firestore.Timestamp | Date | { seconds: number; nanoseconds?: number } | null;
 }
 
 export interface FCMSendResult {
   doseId: string;
-  type: 'initial' | 'gentle' | 'escalation';
+  type: 'early_warning' | 'initial' | 'repeat_2m' | 'repeat_5m' | 'gentle' | 'escalation';
   success: boolean;
   error?: string;
 }
@@ -115,10 +121,32 @@ export async function processDueDoses(
     const doseId = snap.id;
     const data = snap.data() as DoseLogData;
     const scheduledMs = toMillis(data.scheduledTime);
-    if (scheduledMs === null || nowMs < scheduledMs) {
+    if (scheduledMs === null) {
       continue;
     }
 
+    const earlyWarningMs = scheduledMs - EARLY_WARNING_OFFSET_MS;
+    if (nowMs < scheduledMs) {
+      if (
+        data.status === 'scheduled' &&
+        nowMs >= earlyWarningMs &&
+        !data.earlyWarningSent
+      ) {
+        const fcmResult = await sendFCMAlert(db, messaging, doseId, data, 'early_warning');
+        fcmResults.push({ doseId, type: 'early_warning', ...fcmResult });
+        pendingUpdates.push({
+          ref: snap.ref,
+          patch: {
+            earlyWarningSent: true,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          },
+        });
+      }
+      continue;
+    }
+
+    const repeat2mMs = scheduledMs + REPEAT_2M_OFFSET_MS;
+    const repeat5mMs = scheduledMs + REPEAT_5M_OFFSET_MS;
     const gentleMs = scheduledMs + GENTLE_REMINDER_OFFSET_MS;
     const escalationMs = scheduledMs + ESCALATION_OFFSET_MS;
 
@@ -192,7 +220,7 @@ export async function processDueDoses(
       continue;
     }
 
-    // 4. Due doses reaching T+15m gentle reminder
+    // 4. Due doses: T+2m / T+5m repeats and T+15m gentle reminder
     if (data.status === 'due' && nowMs >= gentleMs && !data.followUpSent) {
       const patch: Record<string, unknown> = {
         followUpSent: true,
@@ -202,6 +230,26 @@ export async function processDueDoses(
       const fcmResult = await sendFCMAlert(db, messaging, doseId, data, 'gentle');
       fcmResults.push({ doseId, type: 'gentle', ...fcmResult });
       pendingUpdates.push({ ref: snap.ref, patch });
+    } else if (data.status === 'due' && nowMs >= repeat5mMs && !data.followUp5mSent) {
+      const fcmResult = await sendFCMAlert(db, messaging, doseId, data, 'repeat_5m');
+      fcmResults.push({ doseId, type: 'repeat_5m', ...fcmResult });
+      pendingUpdates.push({
+        ref: snap.ref,
+        patch: {
+          followUp5mSent: true,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        },
+      });
+    } else if (data.status === 'due' && nowMs >= repeat2mMs && !data.followUp2mSent) {
+      const fcmResult = await sendFCMAlert(db, messaging, doseId, data, 'repeat_2m');
+      fcmResults.push({ doseId, type: 'repeat_2m', ...fcmResult });
+      pendingUpdates.push({
+        ref: snap.ref,
+        patch: {
+          followUp2mSent: true,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        },
+      });
     }
   }
 
@@ -231,7 +279,7 @@ async function sendFCMAlert(
   messaging: admin.messaging.Messaging | null,
   doseId: string,
   dose: DoseLogData,
-  type: 'initial' | 'gentle' | 'escalation'
+  type: 'early_warning' | 'initial' | 'repeat_2m' | 'repeat_5m' | 'gentle' | 'escalation'
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const tokenOwners = new Map<string, Set<string>>();
@@ -272,13 +320,25 @@ async function sendFCMAlert(
       return { success: false, error: 'FCM messaging not initialized' };
     }
 
-    const titleMap: Record<'initial' | 'gentle' | 'escalation', string> = {
+    const titleMap: Record<
+      'early_warning' | 'initial' | 'repeat_2m' | 'repeat_5m' | 'gentle' | 'escalation',
+      string
+    > = {
+      early_warning: `⏰ Upcoming in 5 min: ${dose.medicationName}`,
       initial: `Time for ${dose.medicationName}`,
+      repeat_2m: `🔔 Reminder: ${dose.medicationName} is due`,
+      repeat_5m: `🔔 Please take ${dose.medicationName}`,
       gentle: `Reminder: ${dose.medicationName} is overdue`,
       escalation: `URGENT: ${dose.medicationName} not taken`,
     };
-    const bodyMap: Record<'initial' | 'gentle' | 'escalation', string> = {
+    const bodyMap: Record<
+      'early_warning' | 'initial' | 'repeat_2m' | 'repeat_5m' | 'gentle' | 'escalation',
+      string
+    > = {
+      early_warning: `${dose.dosage} is scheduled in 5 minutes.`,
       initial: `${dose.dosage} — please take now.`,
+      repeat_2m: `Your ${dose.dosage} dose was due 2 minutes ago.`,
+      repeat_5m: `Your ${dose.dosage} dose is waiting to be confirmed.`,
       gentle: `You haven't confirmed ${dose.dosage} yet. Please take or snooze.`,
       escalation: `${dose.dosage} has not been confirmed. Your caregiver has been notified.`,
     };
@@ -298,11 +358,12 @@ async function sendFCMAlert(
         data: {
           type,
           doseId,
+          notificationId: `${doseId}:${type}`,
           medicationName: dose.medicationName,
           dosage: dose.dosage,
         },
         android: {
-          priority: type === 'escalation' ? 'high' : 'normal',
+          priority: 'high',
         },
         apns: {
           payload: {

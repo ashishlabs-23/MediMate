@@ -18,8 +18,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Timestamp } from 'firebase/firestore';
 import { Check, CheckCircle2, HelpCircle, Link2, Mail, MessageCircle, Mic, Phone, Plus, RefreshCw, Share2, Users, Volume2, X } from 'lucide-react';
-import * as firestoreNamespace from '../lib/firestore';
-import { createMedication, subscribeToCareCircle, subscribeToDoseLogs, updateDoseLog } from '../lib/firestore';
+import { createMedication, subscribeToCareCircle, subscribeToDoseLogs, subscribeToMedications, updateDoseLog } from '../lib/firestore';
 import { estimateRefillStatus } from '../lib/refillEstimator';
 import { todayInTimezone } from '../lib/timezone';
 import {
@@ -42,7 +41,7 @@ import {
   saveDemoMedication,
   updateDemoDoseLog,
 } from '../lib/demoStore';
-import { playConfirmationChime, speakReminder } from '../lib/sound';
+import { playConfirmationChime, speakReminder, startRepeatingAlarm } from '../lib/sound';
 import {
   isSpeechRecognitionSupported,
   listenForVoiceCommand,
@@ -63,10 +62,10 @@ const CAREGIVER_PERMISSION_OPTIONS: ReadonlyArray<{
   permission: CareCirclePermission;
   label: string;
 }> = [
-  { permission: 'write_schedule', label: 'Edit Schedule' },
-  { permission: 'confirm_doses', label: 'Confirm Doses' },
-  { permission: 'receive_alerts', label: 'Alerts' },
-];
+    { permission: 'write_schedule', label: 'Edit Schedule' },
+    { permission: 'confirm_doses', label: 'Confirm Doses' },
+    { permission: 'receive_alerts', label: 'Alerts' },
+  ];
 
 type DoseUpdatePatch = Partial<Omit<DoseLogDocument, 'id' | 'patientId' | 'createdAt'>>;
 
@@ -133,6 +132,21 @@ export function TodayView() {
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
   const [myMedications, setMyMedications] = useState<MedicationDocument[]>([]);
   const [showMyMedicines, setShowMyMedicines] = useState(false);
+  const [activeAlarmDose, setActiveAlarmDose] = useState<DoseLogDocument | null>(null);
+  const stopAlarmRef = useRef<(() => void) | null>(null);
+
+  const stopActiveAlarm = useCallback(() => {
+    stopAlarmRef.current?.();
+    stopAlarmRef.current = null;
+    setActiveAlarmDose(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopAlarmRef.current?.();
+      stopAlarmRef.current = null;
+    };
+  }, []);
   const [careCircleActionError, setCareCircleActionError] = useState<string | null>(null);
   const [isAddMedModalOpen, setIsAddMedModalOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
@@ -484,9 +498,25 @@ export function TodayView() {
     []
   );
 
+  const handleDueAlarm = useCallback(
+    (dose: DoseLogDocument) => {
+      stopAlarmRef.current?.();
+      setActiveAlarmDose(dose);
+      if (userProfile?.accessibilityPreferences?.soundEnabled !== false) {
+        stopAlarmRef.current = startRepeatingAlarm(
+          dose.medicationName,
+          dose.dosage,
+          () => setActiveAlarmDose(null)
+        );
+      }
+    },
+    [userProfile?.accessibilityPreferences?.soundEnabled]
+  );
+
   useReminderScheduler(doses, effectivePatientId, {
     isDemoSession,
     onDemoDoseUpdate: handleDemoSchedulerUpdate,
+    onDueAlarm: handleDueAlarm,
   });
 
   useEffect(() => {
@@ -549,19 +579,13 @@ export function TodayView() {
       setMyMedications(getDemoMedications(effectivePatientId));
       return;
     }
-    let unsub: (() => void) | undefined;
-    try {
-      const subFn = (firestoreNamespace as { subscribeToMedications?: typeof firestoreNamespace.subscribeToMedications }).subscribeToMedications;
-      if (typeof subFn !== 'function') return;
-      unsub = subFn(
-        effectivePatientId,
-        (meds) => setMyMedications(meds),
-        () => undefined
-      );
-    } catch {
-      return;
-    }
-    return () => unsub?.();
+    if (typeof subscribeToMedications !== 'function') return;
+    const unsub = subscribeToMedications(
+      effectivePatientId,
+      (meds) => setMyMedications(meds),
+      () => undefined
+    );
+    return () => unsub();
   }, [effectivePatientId, isDemoSession]);
 
   // Reactive cross-view sync for demo/local sessions (e.g. caregiver Priya adds/edits medicine)
@@ -576,6 +600,7 @@ export function TodayView() {
 
   const handleTaken = useCallback(
     async (doseId: string) => {
+      stopActiveAlarm();
       const dose = doses.find((d) => d.id === doseId);
       if (!dose || dose.status === 'taken' || dose.status === 'missed') return;
       if (pendingUndoRef.current?.doseId === doseId) return;
@@ -695,6 +720,7 @@ export function TodayView() {
 
   const handleSnooze = useCallback(
     async (doseId: string) => {
+      stopActiveAlarm();
       const dose = doses.find((d) => d.id === doseId);
       if (!dose) return;
 
@@ -720,12 +746,12 @@ export function TodayView() {
         prev.map((d) =>
           d.id === doseId
             ? {
-                ...d,
-                status: result.nextStatus as DoseStatus,
-                snoozeCount: result.snoozeCount,
-                snoozedAt: Timestamp.fromDate(now),
-                snoozeUntil: result.snoozeUntil ? Timestamp.fromDate(result.snoozeUntil) : null,
-              }
+              ...d,
+              status: result.nextStatus as DoseStatus,
+              snoozeCount: result.snoozeCount,
+              snoozedAt: Timestamp.fromDate(now),
+              snoozeUntil: result.snoozeUntil ? Timestamp.fromDate(result.snoozeUntil) : null,
+            }
             : d
         )
       );
@@ -828,8 +854,8 @@ export function TodayView() {
           doses.length === 0
             ? 'No medicines scheduled today.'
             : `You have ${doses.length} doses today: ${doses
-                .map((d) => `${d.medicationName} (${d.status})`)
-                .join(', ')}.`;
+              .map((d) => `${d.medicationName} (${d.status})`)
+              .join(', ')}.`;
         setVoiceFeedback(summary);
         setLiveMessage(summary);
         return;
@@ -953,17 +979,16 @@ export function TodayView() {
 
           <span
             data-testid="reminder-status-pill"
-            className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-              typeof window !== 'undefined' &&
+            className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ${typeof window !== 'undefined' &&
               'Notification' in window &&
               window.Notification.permission === 'granted'
-                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                : 'bg-slate-100 text-ink-secondary border border-slate-200'
-            }`}
+              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+              : 'bg-slate-100 text-ink-secondary border border-slate-200'
+              }`}
           >
             {typeof window !== 'undefined' &&
-            'Notification' in window &&
-            window.Notification.permission === 'granted'
+              'Notification' in window &&
+              window.Notification.permission === 'granted'
               ? 'Push Reminders Active'
               : 'Tab-Open Reminders Only'}
           </span>
@@ -1019,6 +1044,32 @@ export function TodayView() {
                 Cancel
               </button>
             </div>
+          </div>
+        )}
+
+        {/* Active In-App Repeating Alarm Banner (Option 2) */}
+        {activeAlarmDose && (
+          <div
+            role="alert"
+            aria-live="assertive"
+            data-testid="active-alarm-banner"
+            className="mb-4 rounded-card border-2 border-brand-teal bg-teal-50 p-4 flex flex-wrap items-center justify-between gap-3 shadow-md"
+          >
+            <div>
+              <p className="font-bold text-ink-primary text-base">
+                🔔 Medication Alarm: {activeAlarmDose.medicationName} ({activeAlarmDose.dosage})
+              </p>
+              <p className="text-xs text-ink-secondary">
+                Tap Taken on your card below, or tap Stop Alarm to silence the chime.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={stopActiveAlarm}
+              className="min-h-touch min-w-touch min-h-[44px] px-4 py-2 rounded-btn bg-alert text-white text-sm font-bold hover:bg-red-800 focus:outline-none focus:ring-[3px] focus:ring-focus"
+            >
+              Stop Alarm
+            </button>
           </div>
         )}
 
@@ -1182,11 +1233,10 @@ export function TodayView() {
                           {med.name} <span className="font-normal text-ink-secondary">({med.dosage})</span>
                         </p>
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                            med.active
-                              ? 'bg-taken-bg text-taken'
-                              : 'bg-slate-200 text-ink-secondary'
-                          }`}
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${med.active
+                            ? 'bg-taken-bg text-taken'
+                            : 'bg-slate-200 text-ink-secondary'
+                            }`}
                         >
                           {med.active ? 'Active' : 'Paused'}
                         </span>
@@ -1200,9 +1250,8 @@ export function TodayView() {
                       )}
                       {refill && (
                         <p
-                          className={`text-xs font-semibold mt-1 ${
-                            refill.needsRefill ? 'text-amber-700' : 'text-ink-secondary'
-                          }`}
+                          className={`text-xs font-semibold mt-1 ${refill.needsRefill ? 'text-amber-700' : 'text-ink-secondary'
+                            }`}
                         >
                           {refill.needsRefill ? `Refill soon · ${refill.label}` : refill.label}
                         </p>
@@ -1419,11 +1468,10 @@ export function TodayView() {
                                     permission
                                   )
                                 }
-                                className={`min-h-[36px] px-2.5 py-1 text-xs rounded-btn font-semibold border transition-colors focus:outline-none focus:ring-2 focus:ring-focus disabled:opacity-50 disabled:cursor-not-allowed ${
-                                  isEnabled
-                                    ? 'bg-brand-teal text-white border-brand-teal'
-                                    : 'bg-white text-ink-secondary border-slate-300 hover:bg-slate-100'
-                                }`}
+                                className={`min-h-[36px] px-2.5 py-1 text-xs rounded-btn font-semibold border transition-colors focus:outline-none focus:ring-2 focus:ring-focus disabled:opacity-50 disabled:cursor-not-allowed ${isEnabled
+                                  ? 'bg-brand-teal text-white border-brand-teal'
+                                  : 'bg-white text-ink-secondary border-slate-300 hover:bg-slate-100'
+                                  }`}
                               >
                                 {label}
                               </button>

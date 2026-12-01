@@ -203,3 +203,44 @@ export function speakReminder(medicationName: string, dosage?: string): void {
     // Ignore speech synthesis errors in restricted/headless environments
   }
 }
+
+/**
+ * Starts a repeating in-app alarm chime + spoken reminder until stopped
+ * (auto-stops after 60 seconds). Returns a cleanup function to stop early.
+ */
+export function startRepeatingAlarm(
+  medicationName: string,
+  dosage?: string,
+  onAutoStop?: () => void
+): () => void {
+  playDueAlertTone();
+  speakReminder(medicationName, dosage);
+
+  let stopped = false;
+  let elapsedMs = 0;
+  const intervalId = window.setInterval(() => {
+    if (stopped) return;
+    elapsedMs += 4000;
+    if (elapsedMs >= 60_000) {
+      stop();
+      onAutoStop?.();
+      return;
+    }
+    playDueAlertTone();
+  }, 4000);
+
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    window.clearInterval(intervalId);
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  return stop;
+}

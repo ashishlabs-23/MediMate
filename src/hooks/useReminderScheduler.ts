@@ -124,7 +124,10 @@ export type DoseSchedulerPatch = Partial<
 export interface UseReminderSchedulerOptions {
   isDemoSession?: boolean | undefined;
   onDemoDoseUpdate?: ((doseId: string, patch: DoseSchedulerPatch) => void) | undefined;
+  onDueAlarm?: ((dose: DoseLogDocument) => void) | undefined;
 }
+
+const EARLY_WARNING_OFFSET_MS = 5 * 60 * 1000;
 
 export function useReminderScheduler(
   doses: DoseLogDocument[],
@@ -138,6 +141,9 @@ export function useReminderScheduler(
   const isDemoSessionRef = useRef<boolean>(isDemoSession);
   const onDemoDoseUpdateRef = useRef<UseReminderSchedulerOptions['onDemoDoseUpdate']>(
     options?.onDemoDoseUpdate
+  );
+  const onDueAlarmRef = useRef<UseReminderSchedulerOptions['onDueAlarm']>(
+    options?.onDueAlarm
   );
   // Tracks doses observed before their T+30m boundary so demo Undo past T+30m escalates
   // while initial late-hour demo mounts keep seeded Metformin snoozable.
@@ -153,7 +159,8 @@ export function useReminderScheduler(
   useEffect(() => {
     isDemoSessionRef.current = isDemoSession;
     onDemoDoseUpdateRef.current = options?.onDemoDoseUpdate;
-  }, [isDemoSession, options?.onDemoDoseUpdate]);
+    onDueAlarmRef.current = options?.onDueAlarm;
+  }, [isDemoSession, options?.onDemoDoseUpdate, options?.onDueAlarm]);
 
   useEffect(() => {
     const activeTimerMap = timerMap.current;
@@ -219,6 +226,24 @@ export function useReminderScheduler(
         !isDemoSession || sawFutureEscalationRef.current.has(dose.id);
       const timers: ReturnType<typeof setTimeout>[] = [];
 
+      // ── T-5m  Early 5-minute heads-up notification ────────────────────────
+      const earlyDelay = scheduledMs - EARLY_WARNING_OFFSET_MS - now;
+      if (earlyDelay > 0 && dose.status === 'scheduled') {
+        timers.push(
+          setTimeout(() => {
+            if (cancelled) return;
+            const localDose = dosesRef.current.find((d) => d.id === dose.id);
+            if (!localDose || localDose.status !== 'scheduled') return;
+            showNotification(
+              `⏰ Upcoming in 5 min: ${dose.medicationName}`,
+              `${dose.dosage} is scheduled in 5 minutes.`,
+              `early-${dose.id}`,
+              patientId
+            );
+          }, earlyDelay)
+        );
+      }
+
       // ── T+0  Initial "due" notification ───────────────────────────────────
       const dueDelay = scheduledMs - now;
       if (dueDelay > 0 && dose.status === 'scheduled') {
@@ -241,10 +266,12 @@ export function useReminderScheduler(
             showNotification(
               `💊 Time for ${dose.medicationName}`,
               `${dose.dosage} — please take now.`,
-              `due-${dose.id}`
+              `due-${dose.id}`,
+              patientId
             );
             playDueAlertTone();
             speakReminder(dose.medicationName, dose.dosage);
+            onDueAlarmRef.current?.(dose);
             writeDosePatch(dose.id, { status: 'due' });
           }, dueDelay)
         );
