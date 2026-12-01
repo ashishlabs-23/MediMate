@@ -32,6 +32,7 @@ import {
   subscribeToCareCirclesForCaregiver,
 } from '../lib/careCircleService';
 import { estimateRefillStatus } from '../lib/refillEstimator';
+import { formatTimestampInTimezone, todayInTimezone } from '../lib/timezone';
 import {
   generateTodayLogs,
   generateTodayLogsForMedication,
@@ -77,27 +78,6 @@ function isPermissionDeniedError(err: unknown): boolean {
   return typeof message === 'string' && /permission[-_]denied|unauthorized/i.test(message);
 }
 
-function todayISO(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function todayISOInTimezone(timeZone = 'Asia/Kolkata'): string {
-  try {
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date());
-  } catch {
-    return todayISO();
-  }
-}
-
 function getLast7Dates(endDateStr: string): string[] {
   const [y, m, d] = endDateStr.split('-').map(Number);
   const result: string[] = [];
@@ -109,14 +89,6 @@ function getLast7Dates(endDateStr: string): string[] {
     result.push(`${yy}-${mm}-${dd}`);
   }
   return result;
-}
-
-function formatTime(ts: { toDate: () => Date } | Date): string {
-  const d =
-    typeof (ts as { toDate?: () => Date }).toDate === 'function'
-      ? (ts as { toDate: () => Date }).toDate()
-      : (ts as Date);
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 function formatScheduleSummary(schedule: MedicationSchedule): string {
@@ -289,7 +261,7 @@ export function CaregiverDashboard() {
   const patientUsername = patientProfile?.username ? `@${patientProfile.username}` : '';
   const patientPhone = careCircle?.patientPhone;
   const patientTimeZone = patientProfile?.timezone || 'Asia/Kolkata';
-  const date = todayISOInTimezone(patientTimeZone);
+  const date = todayInTimezone(patientTimeZone);
   const last7Dates = useMemo(() => getLast7Dates(date), [date]);
 
   const canWriteSchedule = useMemo(() => {
@@ -543,6 +515,41 @@ export function CaregiverDashboard() {
     }
   };
 
+  const handleMarkMissed = async (doseId: string) => {
+    if (!canConfirmDoses) return;
+    const previousDose = doses.find((d) => d.id === doseId);
+    const now = Timestamp.now();
+    setDoses((prev) =>
+      prev.map((d) =>
+        d.id === doseId ? { ...d, status: 'missed' as const, missedAt: now } : d
+      )
+    );
+    if (isDemoSession) return;
+    try {
+      await updateDoseLog(doseId, { status: 'missed', missedAt: now });
+    } catch (err) {
+      console.warn('Mark missed failed:', err);
+      if (previousDose) {
+        setDoses((prev) => prev.map((d) => (d.id === doseId ? previousDose : d)));
+      }
+      setErrorMsg('Could not mark dose as missed. Check your connection or permissions.');
+    }
+  };
+
+  const handleAcknowledgeAlert = async (doseId: string) => {
+    setAcknowledgedDoseIds((prev) => ({ ...prev, [doseId]: true }));
+    if (isDemoSession) return;
+    try {
+      await updateDoseLog(doseId, {
+        acknowledgedBy: currentUid || 'caregiver',
+        acknowledgedAt: Timestamp.now(),
+        acknowledgementNote: 'Acknowledged by caregiver',
+      });
+    } catch (err) {
+      console.warn('Alert acknowledgement persistence notice:', err);
+    }
+  };
+
   function openAddModal() {
     if (!canWriteSchedule) return;
     setEditingMed(null);
@@ -641,6 +648,7 @@ export function CaregiverDashboard() {
           color: payload.color,
           shape: payload.shape,
           newTimes: payload.times,
+          timeZone: patientTimeZone,
           scheduleAppliesToTargetDate:
             schedule.startDate <= date &&
             (!schedule.endDate || schedule.endDate >= date) &&
@@ -947,7 +955,7 @@ export function CaregiverDashboard() {
                   Math.round((Date.now() - d.scheduledTime.toMillis()) / 60000)
                 );
                 const isPrimaryEscalation = overdueMinutes >= 60;
-                const isAcknowledged = Boolean(acknowledgedDoseIds[d.id]);
+                const isAcknowledged = Boolean(d.acknowledgedBy || acknowledgedDoseIds[d.id]);
                 return (
                   <div
                     key={d.id}
@@ -974,11 +982,11 @@ export function CaregiverDashboard() {
                         )}
                       </div>
                       <p className="text-sm text-alert font-medium mt-0.5">
-                        Scheduled for {formatTime(d.scheduledTime)} · Overdue by {overdueMinutes} minutes
+                        Scheduled for {formatTimestampInTimezone(d.scheduledTime, patientTimeZone)} · Overdue by {overdueMinutes} minutes
                       </p>
                     </div>
 
-                    {/* Action buttons: Call Patient + Acknowledge + Mark Resolved */}
+                    {/* Action buttons: Call Patient + Acknowledge + Confirmed Taken + Mark Missed */}
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       {patientPhone && (
                         <a
@@ -999,9 +1007,7 @@ export function CaregiverDashboard() {
                       {!isAcknowledged && (
                         <button
                           type="button"
-                          onClick={() =>
-                            setAcknowledgedDoseIds((prev) => ({ ...prev, [d.id]: true }))
-                          }
+                          onClick={() => void handleAcknowledgeAlert(d.id)}
                           className="
                             min-h-[44px] px-3 py-2 rounded-btn
                             bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold
@@ -1014,19 +1020,33 @@ export function CaregiverDashboard() {
                       )}
 
                       {canConfirmDoses && (
-                        <button
-                          type="button"
-                          onClick={() => void handleMarkResolved(d.id)}
-                          className="
-                            min-h-[44px] px-4 py-2 rounded-btn
-                            bg-white border border-slate-300 text-ink-primary text-sm font-semibold
-                            hover:bg-slate-50 active:bg-slate-100
-                            focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2
-                            shadow-sm transition-colors
-                          "
-                        >
-                          Mark Resolved
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void handleMarkResolved(d.id)}
+                            className="
+                              min-h-[44px] px-4 py-2 rounded-btn
+                              bg-white border border-slate-300 text-ink-primary text-sm font-semibold
+                              hover:bg-slate-50 active:bg-slate-100
+                              focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2
+                              shadow-sm transition-colors
+                            "
+                          >
+                            Confirmed Taken
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleMarkMissed(d.id)}
+                            className="
+                              min-h-[44px] px-3 py-2 rounded-btn
+                              bg-white border border-red-200 text-red-700 text-xs font-semibold
+                              hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2
+                              transition-colors
+                            "
+                          >
+                            Mark Missed
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
@@ -1155,10 +1175,10 @@ export function CaregiverDashboard() {
                           {dose.medicationName} <span className="font-normal text-ink-secondary text-sm">({dose.dosage})</span>
                         </p>
                         <p className="text-xs text-ink-muted mt-0.5">
-                          Scheduled: {formatTime(dose.scheduledTime)}
+                          Scheduled: {formatTimestampInTimezone(dose.scheduledTime, patientTimeZone)}
                           {dose.takenAt && (
                             <span className="ml-2 font-semibold text-emerald-700">
-                              ✓ Taken at {formatTime(dose.takenAt.toDate())}
+                              ✓ Taken at {formatTimestampInTimezone(dose.takenAt, patientTimeZone)}
                             </span>
                           )}
                         </p>

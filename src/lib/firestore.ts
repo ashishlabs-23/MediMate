@@ -42,6 +42,7 @@ import type {
 } from '../types/firestore';
 import { isValidUsername, normalizeUsername, sanitizePlainText } from './authValidation';
 import { generateInviteCode } from './careCircleService';
+import { formatTimeHHmmInTimezone, zonedDateTimeToDate } from './timezone';
 
 // ============================================================================
 // Generic converter factories
@@ -505,6 +506,7 @@ export async function reconcileDoseLogsAfterEdit(
     shape?: string;
     newTimes?: string[]; // new schedule times e.g. ['21:00']
     scheduleAppliesToTargetDate?: boolean;
+    timeZone?: string;
   }
 ): Promise<void> {
   // Fetch existing dose logs for this patient on today's date
@@ -516,7 +518,7 @@ export async function reconcileDoseLogsAfterEdit(
     )
   );
 
-  const [year, month, day] = targetDate.split('-').map(Number);
+  const timeZone = patch.timeZone || 'Asia/Kolkata';
   const batch = writeBatch(db);
   let batchCount = 0;
 
@@ -571,8 +573,7 @@ export async function reconcileDoseLogsAfterEdit(
     // old time no longer belongs to the edit.
     const pendingTimes = new Set<string>();
     for (const { ref: pendingRef, data } of untakenDocs) {
-      const scheduled = new Date(data.scheduledTime.toMillis());
-      const oldTime = `${String(scheduled.getHours()).padStart(2, '0')}:${String(scheduled.getMinutes()).padStart(2, '0')}`;
+      const oldTime = formatTimeHHmmInTimezone(data.scheduledTime, timeZone);
       if (sortedNewTimes.includes(oldTime)) {
         batch.update(pendingRef, metaUpdate);
         pendingTimes.add(oldTime);
@@ -582,10 +583,9 @@ export async function reconcileDoseLogsAfterEdit(
       batchCount++;
     }
 
-    const takenTimes = new Set(takenDocs.map(({ data }) => {
-      const scheduled = new Date(data.scheduledTime.toMillis());
-      return `${String(scheduled.getHours()).padStart(2, '0')}:${String(scheduled.getMinutes()).padStart(2, '0')}`;
-    }));
+    const takenTimes = new Set(
+      takenDocs.map(({ data }) => formatTimeHHmmInTimezone(data.scheduledTime, timeZone))
+    );
 
     // Recreate each pending dose with an ID matching its new scheduled time.
     for (const timeStr of sortedNewTimes) {
@@ -598,7 +598,7 @@ export async function reconcileDoseLogsAfterEdit(
 
       const timeKey = timeStr.replace(':', '');
       const doseId = `${patientId}_${medicationId}_${targetDate}_${timeKey}`;
-      const scheduledTime = new Date(year, month - 1, day, hh, mm, 0, 0);
+      const scheduledTime = zonedDateTimeToDate(targetDate, timeStr, timeZone);
 
       const doseRef = doc(doseLogsCol(), doseId);
       batch.set(doseRef, {

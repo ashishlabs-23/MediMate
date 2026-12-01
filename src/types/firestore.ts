@@ -116,6 +116,7 @@ export interface MedicationDocument {
   tabletsRemaining?: number | null;
   tabletsPerDose?: number | null;
   refillThresholdDays?: number | null;
+  scheduleVersion?: number;
   createdBy: string; // uid of caregiver or patient who created
   createdAt: Timestamp;
   updatedAt: Timestamp;
@@ -146,6 +147,10 @@ export interface DoseLogDocument {
   missedAt?: Timestamp | null;
   followUpSent: boolean;
   escalationAlertSent: boolean;
+  medicationScheduleVersion?: number;
+  acknowledgedBy?: string | null;
+  acknowledgedAt?: Timestamp | null;
+  acknowledgementNote?: string | null;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

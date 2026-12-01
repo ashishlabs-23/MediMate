@@ -30,68 +30,18 @@ import {
 import { db } from './firebase';
 import { getUserDocument } from './firestore';
 import { createOrSyncCareInvite, generateInviteCode } from './careCircleService';
+import {
+  todayInTimezone,
+  weekdayInTimezone,
+  zonedDateTimeToDate,
+} from './timezone';
 import type { MedicationDocument, DoseLogDocument } from '../types/firestore';
 
 const BATCH_LIMIT = 490; // Keep below Firestore 500-write batch limit
 
-function datePartsInTimezone(date: Date, timeZone: string): { year: number; month: number; day: number } {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(date);
-  return {
-    year: Number(parts.find((part) => part.type === 'year')?.value),
-    month: Number(parts.find((part) => part.type === 'month')?.value),
-    day: Number(parts.find((part) => part.type === 'day')?.value),
-  };
-}
-
-function dateStringFromParts(parts: { year: number; month: number; day: number }): string {
-  return `${parts.year}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
-}
-
-function weekdayInTimezone(dateString: string, timeZone: string): number {
-  const [year, month, day] = dateString.split('-').map(Number);
-  const weekday = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    weekday: 'short',
-  }).format(new Date(Date.UTC(year, month - 1, day, 12)));
-  return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(weekday);
-}
-
-function timezoneOffsetMs(date: Date, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(date);
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  const asUtc = Date.UTC(
-    Number(values.year),
-    Number(values.month) - 1,
-    Number(values.day),
-    Number(values.hour),
-    Number(values.minute),
-    Number(values.second)
-  );
-  return asUtc - date.getTime();
-}
-
-function zonedDateTimeToDate(dateString: string, timeString: string, timeZone: string): Date {
-  const initialUtc = new Date(`${dateString}T${timeString}:00.000Z`);
-  return new Date(initialUtc.getTime() - timezoneOffsetMs(initialUtc, timeZone));
-}
-
 /** Returns today's date string in the patient's IANA timezone. */
 export function todayDateString(timeZone = 'Asia/Kolkata'): string {
-  return dateStringFromParts(datePartsInTimezone(new Date(), timeZone));
+  return todayInTimezone(timeZone);
 }
 
 export interface GenerateResult {

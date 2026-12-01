@@ -18,7 +18,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Timestamp } from 'firebase/firestore';
 import { Check, CheckCircle2, HelpCircle, Link2, Mail, MessageCircle, Mic, Phone, Plus, RefreshCw, Share2, Users, Volume2, X } from 'lucide-react';
+import * as firestoreNamespace from '../lib/firestore';
 import { createMedication, subscribeToCareCircle, subscribeToDoseLogs, updateDoseLog } from '../lib/firestore';
+import { estimateRefillStatus } from '../lib/refillEstimator';
+import { todayInTimezone } from '../lib/timezone';
 import {
   removeCareCircleMember,
   rotateCareInviteCode,
@@ -35,6 +38,7 @@ import { getMockCareCircle } from '../lib/mockData';
 import {
   DEMO_SYNC_EVENT,
   getDemoDoseLogs,
+  getDemoMedications,
   saveDemoMedication,
   updateDemoDoseLog,
 } from '../lib/demoStore';
@@ -50,7 +54,7 @@ import { DoseCard } from '../components/dose/DoseCard';
 import { AddMedicationModal, type MedicationFormPayload } from '../components/caregiver/AddMedicationModal';
 import { AppShell } from '../components/layout/AppShell';
 import { useAuthContext } from '../contexts/AuthContext';
-import type { CareCircleDocument, CareCirclePermission, DoseLogDocument } from '../types/firestore';
+import type { CareCircleDocument, CareCirclePermission, DoseLogDocument, MedicationDocument } from '../types/firestore';
 import type { DoseStatus } from '../types/dose';
 
 const UNDO_WINDOW_MS = 5000;
@@ -127,6 +131,8 @@ export function TodayView() {
     dosage: string;
   } | null>(null);
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
+  const [myMedications, setMyMedications] = useState<MedicationDocument[]>([]);
+  const [showMyMedicines, setShowMyMedicines] = useState(false);
   const [careCircleActionError, setCareCircleActionError] = useState<string | null>(null);
   const [isAddMedModalOpen, setIsAddMedModalOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
@@ -301,7 +307,7 @@ export function TodayView() {
         ...(payload.frequency === 'specific_days' && payload.daysOfWeek
           ? { daysOfWeek: payload.daysOfWeek }
           : {}),
-        startDate: todayISO(),
+        startDate: todayInTimezone(userProfile?.timezone),
         endDate: null,
       };
 
@@ -535,6 +541,28 @@ export function TodayView() {
       unsubRef.current = null;
     };
   }, [patientId, date, isDemoSession]);
+
+  // Subscribe to patient's medications list for the "My Medicines" overview
+  useEffect(() => {
+    if (!effectivePatientId) return;
+    if (isDemoSession) {
+      setMyMedications(getDemoMedications(effectivePatientId));
+      return;
+    }
+    let unsub: (() => void) | undefined;
+    try {
+      const subFn = (firestoreNamespace as { subscribeToMedications?: typeof firestoreNamespace.subscribeToMedications }).subscribeToMedications;
+      if (typeof subFn !== 'function') return;
+      unsub = subFn(
+        effectivePatientId,
+        (meds) => setMyMedications(meds),
+        () => undefined
+      );
+    } catch {
+      return;
+    }
+    return () => unsub?.();
+  }, [effectivePatientId, isDemoSession]);
 
   // Reactive cross-view sync for demo/local sessions (e.g. caregiver Priya adds/edits medicine)
   useEffect(() => {
@@ -922,6 +950,23 @@ export function TodayView() {
             <HelpCircle className="w-4 h-4 text-brand-teal" aria-hidden="true" />
             <span>Help</span>
           </button>
+
+          <span
+            data-testid="reminder-status-pill"
+            className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+              typeof window !== 'undefined' &&
+              'Notification' in window &&
+              window.Notification.permission === 'granted'
+                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                : 'bg-slate-100 text-ink-secondary border border-slate-200'
+            }`}
+          >
+            {typeof window !== 'undefined' &&
+            'Notification' in window &&
+            window.Notification.permission === 'granted'
+              ? 'Push Reminders Active'
+              : 'Tab-Open Reminders Only'}
+          </span>
         </section>
 
         {voiceFeedback && (
@@ -1019,10 +1064,20 @@ export function TodayView() {
               <span className="text-2xl" aria-hidden="true">💊</span>
             </div>
             <h2 className="text-lg font-bold text-ink-primary">
-              No prescriptions scheduled today
+              {typeof navigator !== 'undefined' && navigator.onLine === false
+                ? 'You are offline'
+                : myMedications.length > 0 && myMedications.every((m) => !m.active)
+                  ? 'All medicines are currently paused'
+                  : myMedications.length > 0
+                    ? 'No medicines scheduled today'
+                    : 'No prescriptions scheduled today'}
             </h2>
             <p className="text-sm text-ink-secondary max-w-sm mx-auto">
-              You are all caught up! You or your caregiver can add or adjust prescriptions anytime.
+              {typeof navigator !== 'undefined' && navigator.onLine === false
+                ? 'Showing the last synchronized schedule. Any confirmed doses will sync when you reconnect.'
+                : myMedications.length > 0
+                  ? 'You have prescriptions saved in My Medicines, with none scheduled for today.'
+                  : 'No medicines have been added yet. You or your caregiver can add your prescription anytime.'}
             </p>
             <div className="pt-2 flex justify-center">
               <button
@@ -1098,6 +1153,68 @@ export function TodayView() {
             </div>
           </section>
         )}
+        {/* Dedicated "My Medicines" Collapsible Overview */}
+        {myMedications.length > 0 && (
+          <section aria-labelledby="my-medicines-heading" className="mt-6">
+            <button
+              type="button"
+              aria-expanded={showMyMedicines}
+              onClick={() => setShowMyMedicines((prev) => !prev)}
+              className="w-full min-h-touch min-h-[44px] flex items-center justify-between px-4 py-2.5 rounded-btn bg-surface border border-slate-200 text-sm font-bold text-ink-primary hover:bg-slate-50 transition-colors"
+            >
+              <span id="my-medicines-heading">My Medicines ({myMedications.length})</span>
+              <span className="text-xs text-brand-teal">
+                {showMyMedicines ? 'Hide' : 'Show'}
+              </span>
+            </button>
+
+            {showMyMedicines && (
+              <div className="mt-2.5 space-y-2">
+                {myMedications.map((med) => {
+                  const refill = estimateRefillStatus(med);
+                  return (
+                    <div
+                      key={med.id}
+                      className="rounded-btn border border-slate-200 bg-surface p-3 text-sm"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-bold text-ink-primary">
+                          {med.name} <span className="font-normal text-ink-secondary">({med.dosage})</span>
+                        </p>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                            med.active
+                              ? 'bg-taken-bg text-taken'
+                              : 'bg-slate-200 text-ink-secondary'
+                          }`}
+                        >
+                          {med.active ? 'Active' : 'Paused'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-ink-secondary mt-1">
+                        Times: {med.schedule.times.join(', ')} ·{' '}
+                        {med.schedule.frequency === 'daily' ? 'Every day' : 'Specific days'}
+                      </p>
+                      {med.instructions && (
+                        <p className="text-xs text-ink-muted mt-0.5">{med.instructions}</p>
+                      )}
+                      {refill && (
+                        <p
+                          className={`text-xs font-semibold mt-1 ${
+                            refill.needsRefill ? 'text-amber-700' : 'text-ink-secondary'
+                          }`}
+                        >
+                          {refill.needsRefill ? `Refill soon · ${refill.label}` : refill.label}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
         {/* Subtle, standard Family & Care Circle Trigger */}
         <div className="mt-8 pt-4 border-t border-slate-200 text-center">
           <button

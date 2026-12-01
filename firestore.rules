@@ -239,6 +239,9 @@ service cloud.firestore {
              'color',
              'shape',
              'scheduledTime',
+             'acknowledgedBy',
+             'acknowledgedAt',
+             'acknowledgementNote',
              'updatedAt'
            ])
         && resource.data.status != 'taken'
