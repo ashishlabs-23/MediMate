@@ -17,8 +17,18 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Timestamp } from 'firebase/firestore';
-import { Check, CheckCircle2, Link2, Mail, MessageCircle, Plus, Share2, Users, X } from 'lucide-react';
+import { Check, CheckCircle2, Link2, Mail, MessageCircle, Plus, RefreshCw, Share2, Users, X } from 'lucide-react';
 import { createMedication, subscribeToCareCircle, subscribeToDoseLogs, updateDoseLog } from '../lib/firestore';
+import {
+  removeCareCircleMember,
+  rotateCareInviteCode,
+  updateCareCircleMemberPermissions,
+} from '../lib/careCircleService';
+import {
+  enqueueOfflineAction,
+  flushOfflineQueue,
+  markSyncedNow,
+} from '../lib/offlineQueue';
 import { generateTodayLogs, generateTodayLogsForMedication } from '../lib/generateTodayLogs';
 import { getMockCareCircle } from '../lib/mockData';
 import {
@@ -27,17 +37,26 @@ import {
   saveDemoMedication,
   updateDemoDoseLog,
 } from '../lib/demoStore';
-import { playConfirmationChime, playDueAlertTone, speakReminder } from '../lib/sound';
+import { playConfirmationChime } from '../lib/sound';
 import { useReminderScheduler } from '../hooks/useReminderScheduler';
 import { evaluateDoseState } from '../domain/stateMachine';
 import { DoseCard } from '../components/dose/DoseCard';
 import { AddMedicationModal, type MedicationFormPayload } from '../components/caregiver/AddMedicationModal';
 import { AppShell } from '../components/layout/AppShell';
 import { useAuthContext } from '../contexts/AuthContext';
-import type { DoseLogDocument } from '../types/firestore';
+import type { CareCircleDocument, CareCirclePermission, DoseLogDocument } from '../types/firestore';
 import type { DoseStatus } from '../types/dose';
 
 const UNDO_WINDOW_MS = 5000;
+
+const CAREGIVER_PERMISSION_OPTIONS: ReadonlyArray<{
+  permission: CareCirclePermission;
+  label: string;
+}> = [
+  { permission: 'write_schedule', label: 'Edit Schedule' },
+  { permission: 'confirm_doses', label: 'Confirm Doses' },
+  { permission: 'receive_alerts', label: 'Alerts' },
+];
 
 type DoseUpdatePatch = Partial<Omit<DoseLogDocument, 'id' | 'patientId' | 'createdAt'>>;
 
@@ -58,16 +77,23 @@ function applyPendingOverlay(
   return list.map((d) => (d.id === pending.doseId ? pending.optimisticDose : d));
 }
 
-function todayISO(): string {
+function todayISO(timeZone = 'Asia/Kolkata'): string {
   const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(d);
+  const y = parts.find((part) => part.type === 'year')?.value ?? '1970';
+  const m = parts.find((part) => part.type === 'month')?.value ?? '01';
+  const day = parts.find((part) => part.type === 'day')?.value ?? '01';
   return `${y}-${m}-${day}`;
 }
 
-function friendlyDate(): string {
+function friendlyDate(timeZone = 'Asia/Kolkata'): string {
   return new Date().toLocaleDateString('en-IN', {
+    timeZone,
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -81,8 +107,12 @@ export function TodayView() {
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [liveMessage, setLiveMessage] = useState('');
-  const [careInviteCode, setCareInviteCode] = useState<string>('');
+  const [careCircle, setCareCircle] = useState<CareCircleDocument | null>(null);
   const [inviteLinkCopied, setInviteLinkCopied] = useState(false);
+  const [isRotatingCode, setIsRotatingCode] = useState(false);
+  const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
+  const [updatingPermissionsMemberId, setUpdatingPermissionsMemberId] = useState<string | null>(null);
+  const [careCircleActionError, setCareCircleActionError] = useState<string | null>(null);
   const [isAddMedModalOpen, setIsAddMedModalOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [pendingUndo, setPendingUndo] = useState<PendingUndoCommit | null>(null);
@@ -92,7 +122,7 @@ export function TodayView() {
 
   const patientId = firebaseUser?.uid ?? '';
   const displayName = userProfile?.displayName?.split(' ')[0] ?? 'there';
-  const date = todayISO();
+  const date = todayISO(userProfile?.timezone);
 
   // Demo sessions (loginAsDemo) use a synthetic mock user with no real Firebase Auth token.
   // In test environment (Vitest), mockDb is used unless isDemo is explicitly true.
@@ -103,14 +133,16 @@ export function TodayView() {
       (patientId === 'patient_ramesh' ||
         patientId === 'caregiver_priya' ||
         patientId.startsWith('demo_')));
+  const isDemoOrMockPatient =
+    isDemoSession || (isTestMode && patientId === 'patient_ramesh');
   const effectivePatientId = patientId || (isDemoSession ? 'patient_ramesh' : '');
+  const careInviteCode = careCircle?.inviteCode || (isDemoSession ? 'MED-7892' : '');
 
-  // Fetch or subscribe to care circle invite code
+  // Fetch or subscribe to care circle
   useEffect(() => {
     if (!effectivePatientId) return;
     if (isDemoSession) {
-      const demo = getMockCareCircle('patient_ramesh');
-      setCareInviteCode(demo.inviteCode || 'MED-7892');
+      setCareCircle(getMockCareCircle('patient_ramesh'));
       return;
     }
     if (typeof subscribeToCareCircle !== 'function') {
@@ -119,9 +151,7 @@ export function TodayView() {
     const unsub = subscribeToCareCircle(
       effectivePatientId,
       (circle) => {
-        if (circle?.inviteCode) {
-          setCareInviteCode(circle.inviteCode);
-        }
+        setCareCircle(circle);
       },
       (err) => {
         console.warn('Could not subscribe to care circle in TodayView:', err);
@@ -131,6 +161,72 @@ export function TodayView() {
       unsub();
     };
   }, [effectivePatientId, isDemoSession]);
+
+  const handleRotateInviteCode = async () => {
+    if (isDemoSession || !effectivePatientId || isRotatingCode) return;
+    setCareCircleActionError(null);
+    setIsRotatingCode(true);
+    try {
+      await rotateCareInviteCode(
+        effectivePatientId,
+        careInviteCode,
+        userProfile?.displayName || 'Patient',
+        effectivePatientId
+      );
+      setLiveMessage('Care Circle invite code updated.');
+    } catch (err) {
+      setCareCircleActionError(
+        err instanceof Error ? err.message : 'Could not rotate invite code. Please try again.'
+      );
+    } finally {
+      setIsRotatingCode(false);
+    }
+  };
+
+  const handleRemoveCaregiver = async (memberUserId: string, memberName: string) => {
+    if (isDemoSession || !effectivePatientId || removingMemberId) return;
+    setCareCircleActionError(null);
+    setRemovingMemberId(memberUserId);
+    try {
+      await removeCareCircleMember(effectivePatientId, memberUserId);
+      setLiveMessage(`${memberName || 'Caregiver'} removed from your Care Circle.`);
+    } catch (err) {
+      setCareCircleActionError(
+        err instanceof Error ? err.message : 'Could not remove caregiver. Please try again.'
+      );
+    } finally {
+      setRemovingMemberId(null);
+    }
+  };
+
+  const handleToggleCaregiverPermission = async (
+    memberUserId: string,
+    memberName: string,
+    currentPermissions: CareCirclePermission[],
+    permission: CareCirclePermission
+  ) => {
+    if (isDemoSession || !effectivePatientId || updatingPermissionsMemberId) return;
+    setCareCircleActionError(null);
+    setUpdatingPermissionsMemberId(memberUserId);
+
+    const hasPermission = currentPermissions.includes(permission);
+    const nextPermissions: CareCirclePermission[] = hasPermission
+      ? currentPermissions.filter((p) => p !== permission)
+      : [...currentPermissions, permission];
+
+    try {
+      await updateCareCircleMemberPermissions(effectivePatientId, memberUserId, nextPermissions);
+      setLiveMessage(`Updated permissions for ${memberName || 'caregiver'}.`);
+    } catch (err) {
+      setCareCircleActionError(
+        err instanceof Error
+          ? err.message
+          : 'Could not update caregiver permissions. Please try again.'
+      );
+    } finally {
+      setUpdatingPermissionsMemberId(null);
+    }
+  };
 
   const careInviteLink =
     typeof window !== 'undefined' && window.location.origin
@@ -178,41 +274,6 @@ export function TodayView() {
       } catch {
         // user cancelled
       }
-    }
-  };
-
-  const [testToneActive, setTestToneActive] = useState(false);
-
-  const handleTestAlarmAndVoice = async () => {
-    setTestToneActive(true);
-    setLiveMessage('Testing medication reminder ringtone and voice alert...');
-    try {
-      playDueAlertTone();
-      const firstMed = doses[0]?.medicationName || 'Crocine';
-      const firstDosage = doses[0]?.dosage || '500 mg';
-      speakReminder(firstMed, firstDosage);
-
-      if (typeof window !== 'undefined' && 'Notification' in window) {
-        if (Notification.permission === 'default') {
-          await Notification.requestPermission();
-        }
-        if (Notification.permission === 'granted') {
-          try {
-            new Notification('💊 MediMate Ringtone & Voice Test', {
-              body: `Ringtone chime & voice reminder tested successfully for ${firstMed} (${firstDosage}).`,
-              tag: 'test-sound',
-              icon: '/icons/icon-192.png',
-            });
-          } catch {
-            // Ignore notification errors in test
-          }
-        }
-      }
-      setLiveMessage('Test complete: Ringtone chime and voice reminder played.');
-    } catch {
-      // Ignore audio synthesis errors
-    } finally {
-      window.setTimeout(() => setTestToneActive(false), 2000);
     }
   };
 
@@ -279,12 +340,70 @@ export function TodayView() {
         updateDemoDoseLog(date, doseId, patch);
         return Promise.resolve();
       }
-      return updateDoseLog(doseId, patch).catch((err: unknown) => {
-        console.warn('Backend update notice (offline/demo mode):', err);
-      });
+      const actionType = patch.status === 'taken' ? 'taken' : 'snooze';
+      const serializedPayload: Record<string, unknown> = {
+        status: patch.status,
+        takenBy: patch.takenBy ?? null,
+        snoozeCount: patch.snoozeCount ?? null,
+        takenAtMs: patch.takenAt ? patch.takenAt.toMillis() : null,
+        snoozedAtMs: patch.snoozedAt ? patch.snoozedAt.toMillis() : null,
+        snoozeUntilMs: patch.snoozeUntil ? patch.snoozeUntil.toMillis() : null,
+      };
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        enqueueOfflineAction({
+          userId: effectivePatientId,
+          doseId,
+          actionType,
+          payload: serializedPayload,
+        });
+        return Promise.resolve();
+      }
+      return updateDoseLog(doseId, patch)
+        .then(() => {
+          markSyncedNow(effectivePatientId);
+        })
+        .catch((err: unknown) => {
+          console.warn('Backend update notice (queued for offline sync):', err);
+          enqueueOfflineAction({
+            userId: effectivePatientId,
+            doseId,
+            actionType,
+            payload: serializedPayload,
+          });
+        });
     },
-    [isDemoSession, date]
+    [isDemoSession, date, effectivePatientId]
   );
+
+  useEffect(() => {
+    if (isDemoSession || !effectivePatientId) return;
+    const syncQueue = () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      void flushOfflineQueue(effectivePatientId, async (item) => {
+        const p = item.payload;
+        const patch: DoseUpdatePatch = {
+          status: p.status as DoseStatus,
+          ...(p.takenBy !== undefined ? { takenBy: p.takenBy as string | null } : {}),
+          ...(typeof p.snoozeCount === 'number' ? { snoozeCount: p.snoozeCount } : {}),
+          ...(typeof p.takenAtMs === 'number'
+            ? { takenAt: Timestamp.fromMillis(p.takenAtMs) }
+            : {}),
+          ...(typeof p.snoozedAtMs === 'number'
+            ? { snoozedAt: Timestamp.fromMillis(p.snoozedAtMs) }
+            : {}),
+          ...(p.snoozeUntilMs === null
+            ? { snoozeUntil: null }
+            : typeof p.snoozeUntilMs === 'number'
+              ? { snoozeUntil: Timestamp.fromMillis(p.snoozeUntilMs) }
+              : {}),
+        };
+        await updateDoseLog(item.doseId, patch);
+      });
+    };
+    syncQueue();
+    window.addEventListener('online', syncQueue);
+    return () => window.removeEventListener('online', syncQueue);
+  }, [isDemoSession, effectivePatientId]);
 
   const flushPendingUndo = useCallback(
     (clearUiState = true) => {
@@ -361,19 +480,17 @@ export function TodayView() {
       patientId,
       date,
       (updatedDoses) => {
-        const baseDoses =
-          updatedDoses.length > 0
-            ? updatedDoses
-            : patientId === 'patient_ramesh'
+        const nextDoses =
+          updatedDoses.length === 0 && isDemoOrMockPatient
             ? getDemoDoseLogs(date, false)
-            : [];
-        setDoses(applyPendingOverlay(baseDoses, pendingUndoRef.current));
+            : updatedDoses;
+        setDoses(applyPendingOverlay(nextDoses, pendingUndoRef.current));
         setIsLoading(false);
         setErrorMsg(null);
       },
       (err) => {
         console.warn('TodayView subscription fallback:', err.message);
-        if (isDemoSession || patientId === 'patient_ramesh') {
+        if (isDemoSession) {
           setDoses(applyPendingOverlay(getDemoDoseLogs(date, false), pendingUndoRef.current));
           setErrorMsg(null);
         } else if (
@@ -401,13 +518,13 @@ export function TodayView() {
 
   // Reactive cross-view sync for demo/local sessions (e.g. caregiver Priya adds/edits medicine)
   useEffect(() => {
-    if (!isDemoSession && patientId !== 'patient_ramesh') return;
+    if (!isDemoSession) return;
     const handleSync = () => {
       setDoses(applyPendingOverlay(getDemoDoseLogs(date, false), pendingUndoRef.current));
     };
     window.addEventListener(DEMO_SYNC_EVENT, handleSync);
     return () => window.removeEventListener(DEMO_SYNC_EVENT, handleSync);
-  }, [date, isDemoSession, patientId]);
+  }, [date, isDemoSession]);
 
   const handleTaken = useCallback(
     async (doseId: string) => {
@@ -609,7 +726,7 @@ export function TodayView() {
         {/* Greeting — 28px bold per DESIGN.md §4.2 */}
         <header className="mb-6 flex items-start justify-between gap-3">
           <div>
-            <p className="text-sm text-ink-secondary mb-1">{friendlyDate()}</p>
+            <p className="text-sm text-ink-secondary mb-1">{friendlyDate(userProfile?.timezone)}</p>
             <h1 className="text-[1.75rem] font-bold leading-snug text-ink-primary">
               Hello, {displayName} 👋
             </h1>
@@ -776,7 +893,10 @@ export function TodayView() {
           role="presentation"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setIsShareModalOpen(false);
+            if (e.target === e.currentTarget) {
+              setCareCircleActionError(null);
+              setIsShareModalOpen(false);
+            }
           }}
         >
           <div
@@ -797,9 +917,12 @@ export function TodayView() {
               </div>
               <button
                 type="button"
-                onClick={() => setIsShareModalOpen(false)}
+                onClick={() => {
+                  setCareCircleActionError(null);
+                  setIsShareModalOpen(false);
+                }}
                 aria-label="Close dialog"
-                className="p-1 rounded-btn text-ink-muted hover:text-ink-primary hover:bg-slate-100 transition-colors"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center p-1 rounded-btn text-ink-muted hover:text-ink-primary hover:bg-slate-100 transition-colors"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -809,7 +932,7 @@ export function TodayView() {
               Share your invite code with family or caregivers so they can monitor your medication adherence in real time.
             </p>
 
-            <div className="flex items-center gap-2 pt-1">
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               <code
                 aria-label={`Your Care Circle invite code is ${careInviteCode}`}
                 className="flex-1 min-h-[44px] px-3.5 py-2 rounded-btn border border-teal-300 bg-slate-50 font-mono text-base font-bold tracking-widest text-brand-teal select-all flex items-center"
@@ -818,10 +941,21 @@ export function TodayView() {
               </code>
               <button
                 type="button"
+                onClick={() => void handleRotateInviteCode()}
+                disabled={isDemoSession || isRotatingCode || !effectivePatientId}
+                aria-label="Rotate Care Circle invite code"
+                title={isDemoSession ? 'Disabled in demo mode' : 'Revoke current code and generate a new one'}
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-btn border border-slate-300 bg-white text-ink-primary text-xs font-semibold hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shrink-0"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isRotatingCode ? 'animate-spin' : ''}`} aria-hidden="true" />
+                <span>{isRotatingCode ? 'Updating…' : 'New Code'}</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => void handleCopyInviteLink()}
                 disabled={!careInviteCode}
                 aria-label="Direct share link"
-                className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-btn bg-brand-teal text-white text-xs font-semibold hover:bg-brand-teal-dark focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shrink-0"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-btn bg-brand-teal text-white text-xs font-semibold hover:bg-brand-teal-dark focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shrink-0"
               >
                 {inviteLinkCopied ? (
                   <Check className="w-4 h-4" aria-hidden="true" />
@@ -831,6 +965,15 @@ export function TodayView() {
                 <span>{inviteLinkCopied ? 'Copied!' : 'Copy Link'}</span>
               </button>
             </div>
+
+            {careCircleActionError && (
+              <p
+                role="alert"
+                className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-btn px-3 py-2"
+              >
+                {careCircleActionError}
+              </p>
+            )}
 
             <div className="flex flex-wrap items-center gap-2 pt-2">
               <span className="text-xs text-ink-muted font-medium">Send via:</span>
@@ -876,10 +1019,94 @@ export function TodayView() {
               )}
             </div>
 
+            <div className="pt-3 border-t border-slate-200 space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                Linked Caregivers ({careCircle?.members?.length ?? 0})
+              </h3>
+              {careCircle?.members && careCircle.members.length > 0 ? (
+                <ul className="space-y-2 max-h-60 overflow-y-auto">
+                  {careCircle.members.map((member) => {
+                    const isRemoving = removingMemberId === member.userId;
+                    const isUpdatingPermissions = updatingPermissionsMemberId === member.userId;
+                    const memberPermissions = member.permissions ?? [];
+                    return (
+                      <li
+                        key={member.userId}
+                        className="flex flex-col gap-2 rounded-btn border border-slate-200 bg-slate-50 px-3 py-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-ink-primary truncate">
+                              {member.displayName || member.email || 'Caregiver'}
+                            </p>
+                            {member.email && (
+                              <p className="text-xs text-ink-muted truncate">{member.email}</p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleRemoveCaregiver(member.userId, member.displayName)}
+                            disabled={isDemoSession || removingMemberId !== null || isUpdatingPermissions}
+                            aria-label={`Remove ${member.displayName || 'caregiver'} from Care Circle`}
+                            className="min-h-[44px] px-3 py-2 rounded-btn border border-red-200 bg-white text-red-700 text-xs font-semibold hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shrink-0"
+                          >
+                            {isRemoving ? 'Removing…' : 'Remove'}
+                          </button>
+                        </div>
+                        <div
+                          role="group"
+                          aria-label={`Permissions for ${member.displayName || 'caregiver'}`}
+                          className="flex flex-wrap items-center gap-1.5"
+                        >
+                          {CAREGIVER_PERMISSION_OPTIONS.map(({ permission, label }) => {
+                            const isEnabled = memberPermissions.includes(permission);
+                            return (
+                              <button
+                                key={permission}
+                                type="button"
+                                aria-pressed={isEnabled}
+                                disabled={
+                                  isDemoSession ||
+                                  updatingPermissionsMemberId !== null ||
+                                  removingMemberId !== null
+                                }
+                                onClick={() =>
+                                  void handleToggleCaregiverPermission(
+                                    member.userId,
+                                    member.displayName,
+                                    memberPermissions,
+                                    permission
+                                  )
+                                }
+                                className={`min-h-[36px] px-2.5 py-1 text-xs rounded-btn font-semibold border transition-colors focus:outline-none focus:ring-2 focus:ring-focus disabled:opacity-50 disabled:cursor-not-allowed ${
+                                  isEnabled
+                                    ? 'bg-brand-teal text-white border-brand-teal'
+                                    : 'bg-white text-ink-secondary border-slate-300 hover:bg-slate-100'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="text-xs text-ink-muted">
+                  No caregivers have joined your Care Circle yet.
+                </p>
+              )}
+            </div>
+
             <div className="pt-3 border-t border-slate-200 flex justify-end">
               <button
                 type="button"
-                onClick={() => setIsShareModalOpen(false)}
+                onClick={() => {
+                  setCareCircleActionError(null);
+                  setIsShareModalOpen(false);
+                }}
                 className="min-h-[44px] px-5 py-2 rounded-btn bg-slate-100 text-ink-primary font-semibold text-sm hover:bg-slate-200 transition-colors"
               >
                 Done

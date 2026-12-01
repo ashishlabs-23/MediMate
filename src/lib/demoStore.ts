@@ -252,6 +252,8 @@ export function updateDemoMedication(
             snoozeUntil: null,
             takenAt: null,
             takenBy: null,
+            followUpSent: false,
+            escalationAlertSent: false,
             createdAt: Timestamp.now(),
             updatedAt: Timestamp.now(),
           });
@@ -265,7 +267,7 @@ export function updateDemoMedication(
         medicationName: effectiveMedName || dose.medicationName,
         dosage: effectiveDosage || dose.dosage,
         instructions: effectiveInstructions ?? dose.instructions,
-        color: effectiveColor || dose.color,
+        color: effectiveColor || dose.color || '#0D9488',
         shape: effectiveShape || dose.shape,
         updatedAt: Timestamp.now(),
       }));
@@ -381,6 +383,8 @@ function generateDemoDosesForMedication(med: MedicationDocument, date: string): 
       snoozeUntil: null,
       takenAt: null,
       takenBy: null,
+      followUpSent: false,
+      escalationAlertSent: false,
       createdAt: Timestamp.now(),
       updatedAt: Timestamp.now(),
     });

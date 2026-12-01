@@ -78,6 +78,12 @@ html[data-high-contrast="true"] {
 
 html.high-contrast body,
 html[data-high-contrast="true"] body,
+html.high-contrast input,
+html[data-high-contrast="true"] input,
+html.high-contrast textarea,
+html[data-high-contrast="true"] textarea,
+html.high-contrast select,
+html[data-high-contrast="true"] select,
 html.high-contrast .bg-canvas,
 html[data-high-contrast="true"] .bg-canvas,
 html.high-contrast .bg-surface,

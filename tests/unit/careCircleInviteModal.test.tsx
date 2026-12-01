@@ -753,7 +753,7 @@ describe('inviteCareCircleMember Firestore helper', () => {
         patientName: 'Ramesh Sharma',
         caregiverIds: [],
         members: [newInvite],
-        inviteCode: 'MED-7892',
+        inviteCode: expect.stringMatching(/^MED-[A-Z0-9]{6}$/),
         createdAt: { _methodName: 'serverTimestamp' },
         updatedAt: { _methodName: 'serverTimestamp' },
       })

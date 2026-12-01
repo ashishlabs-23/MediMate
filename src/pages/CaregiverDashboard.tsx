@@ -17,6 +17,7 @@ import { CheckCircle2, PauseCircle, Pencil, PlayCircle, Plus } from 'lucide-reac
 import {
   createMedication,
   getDoseLogsForDateRange,
+  getUserDocument,
   inviteCareCircleMember,
   reconcileDoseLogsAfterEdit,
   setMedicationActive,
@@ -62,6 +63,7 @@ import type {
   DoseLogDocument,
   MedicationDocument,
   MedicationSchedule,
+  UserDocument,
 } from '../types/firestore';
 
 const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -80,6 +82,19 @@ function todayISO(): string {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+function todayISOInTimezone(timeZone = 'Asia/Kolkata'): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  } catch {
+    return todayISO();
+  }
 }
 
 function getLast7Dates(endDateStr: string): string[] {
@@ -123,6 +138,7 @@ export function CaregiverDashboard() {
   const [historyDoses, setHistoryDoses] = useState<DoseLogDocument[]>([]);
   const [linkedCircles, setLinkedCircles] = useState<CareCircleDocument[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
+  const [patientProfile, setPatientProfile] = useState<UserDocument | null>(null);
   const [inviteCodeInput, setInviteCodeInput] = useState('');
   const [isPairing, setIsPairing] = useState(false);
   const [pairError, setPairError] = useState<string | null>(null);
@@ -191,7 +207,7 @@ export function CaregiverDashboard() {
       return;
     }
 
-    if (isDemoSession || currentUid === 'caregiver_priya') {
+    if (isDemoSession || (isTestMode && currentUid === 'caregiver_priya')) {
       const demoCircle = getMockCareCircle('patient_ramesh');
       setLinkedCircles([demoCircle]);
       return;
@@ -221,11 +237,13 @@ export function CaregiverDashboard() {
     if (linkedCircles.length > 0) {
       return linkedCircles[0].patientId;
     }
-    if (isDemoSession || currentUid === 'caregiver_priya') {
+    if (isDemoSession || (isTestMode && currentUid === 'caregiver_priya')) {
       return 'patient_ramesh';
     }
     return userProfile?.role === 'dual' ? currentUid : null;
-  }, [isCaregiverRole, currentUid, selectedPatientId, linkedCircles, isDemoSession, userProfile?.role]);
+  }, [isCaregiverRole, currentUid, selectedPatientId, linkedCircles, isDemoSession, isTestMode, userProfile?.role]);
+
+  const isDemoOrMockPatient = isDemoSession || (isTestMode && patientId === 'patient_ramesh');
 
   // Keep selectedPatientId in sync when linkedCircles changes (e.g. mid-session revocation)
   useEffect(() => {
@@ -233,25 +251,70 @@ export function CaregiverDashboard() {
       if (!selectedPatientId || !linkedCircles.some((c) => c.patientId === selectedPatientId)) {
         setSelectedPatientId(linkedCircles[0].patientId);
       }
-    } else if (!isDemoSession && currentUid !== 'caregiver_priya') {
+    } else if (!isDemoSession && !(isTestMode && currentUid === 'caregiver_priya')) {
       setSelectedPatientId(null);
     }
-  }, [linkedCircles, selectedPatientId, isDemoSession, currentUid]);
+  }, [linkedCircles, selectedPatientId, isDemoSession, isTestMode, currentUid]);
+
+  // Fetch patient's UserDocument so we can display real displayName, @username, and timezone
+  useEffect(() => {
+    if (!patientId || isDemoSession || patientId === 'patient_ramesh') {
+      setPatientProfile(null);
+      return;
+    }
+    let cancelled = false;
+    Promise.resolve(getUserDocument(patientId))
+      .then((profile) => {
+        if (!cancelled) {
+          setPatientProfile(profile ?? null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPatientProfile(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [patientId, isDemoSession]);
 
   const patientName =
-    careCircle?.patientName ??
-    (patientId === 'patient_ramesh'
-      ? 'Ramesh Sharma'
-      : linkedCircles.find((c) => c.patientId === patientId)?.patientName ?? (patientId ? 'Patient' : ''));
+    patientProfile?.displayName ||
+    (careCircle?.patientName && careCircle.patientName !== 'Patient' ? careCircle.patientName : '') ||
+    (patientProfile?.username ? `@${patientProfile.username}` : '') ||
+    (patientId === 'patient_ramesh' ? 'Ramesh Sharma' : 'Patient');
+  const patientUsername = patientProfile?.username ? `@${patientProfile.username}` : '';
   const patientPhone = careCircle?.patientPhone;
-  const date = todayISO();
+  const patientTimeZone = patientProfile?.timezone || 'Asia/Kolkata';
+  const date = todayISOInTimezone(patientTimeZone);
   const last7Dates = useMemo(() => getLast7Dates(date), [date]);
+
+  const canWriteSchedule = useMemo(() => {
+    if (isDemoSession) return true;
+    if (!currentUid || currentUid === patientId) return true;
+    const member = careCircle?.members?.find((m) => m.userId === currentUid);
+    if (member && Array.isArray(member.permissions) && !member.permissions.includes('write_schedule')) {
+      return false;
+    }
+    return true;
+  }, [isDemoSession, currentUid, patientId, careCircle?.members]);
+
+  const canConfirmDoses = useMemo(() => {
+    if (!isDemoOrMockPatient && isCaregiverRole && currentUid && patientId && patientId !== currentUid) {
+      const member = careCircle?.members?.find((m) => m.userId === currentUid);
+      if (member && Array.isArray(member.permissions) && !(member.permissions as string[]).includes('confirm_doses')) {
+        return false;
+      }
+    }
+    return true;
+  }, [isDemoOrMockPatient, isCaregiverRole, currentUid, patientId, careCircle?.members]);
 
   const handlePairSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const raw = inviteCodeInput.trim().toUpperCase();
     if (!raw) {
-      setPairError('Invite code is required.');
+      setPairError('Please enter the patient invite code (e.g. MED-AB12CD) before connecting.');
       return;
     }
     setIsPairing(true);
@@ -308,7 +371,7 @@ export function CaregiverDashboard() {
       (updatedDoses) => {
         if (updatedDoses.length > 0) {
           setDoses(updatedDoses);
-        } else if (patientId === 'patient_ramesh') {
+        } else if (isDemoOrMockPatient) {
           if (!demoDoseMutatedRef.current) {
             setDoses(getDemoDoseLogs(date, true));
           }
@@ -320,7 +383,7 @@ export function CaregiverDashboard() {
       },
       (err) => {
         console.warn('Firestore subscription fallback (demo/unlinked):', err.message);
-        if (patientId === 'patient_ramesh' || isDemoSession) {
+        if (isDemoOrMockPatient) {
           if (!demoDoseMutatedRef.current) {
             setDoses(getDemoDoseLogs(date, true));
           }
@@ -339,13 +402,13 @@ export function CaregiverDashboard() {
       (circle) => {
         if (circle) {
           setCareCircle(circle);
-        } else if (patientId === 'patient_ramesh' && !demoCircleMutatedRef.current) {
+        } else if (isDemoOrMockPatient && !demoCircleMutatedRef.current) {
           setCareCircle(getMockCareCircle(patientId));
         }
       },
       (err) => {
         console.warn('Care circle subscription fallback:', err.message);
-        if ((patientId === 'patient_ramesh' || isDemoSession) && !demoCircleMutatedRef.current) {
+        if (isDemoOrMockPatient && !demoCircleMutatedRef.current) {
           setCareCircle(getMockCareCircle(patientId));
           setErrorMsg(null);
         }
@@ -360,7 +423,7 @@ export function CaregiverDashboard() {
         if (meds.length > 0) {
           demoMedMutatedRef.current = false;
           setMedications(meds);
-        } else if (patientId === 'patient_ramesh') {
+        } else if (isDemoOrMockPatient) {
           if (!demoMedMutatedRef.current) {
             setMedications(getDemoMedications(patientId));
           }
@@ -371,7 +434,7 @@ export function CaregiverDashboard() {
       },
       (err) => {
         console.warn('Medications subscription fallback:', err.message);
-        if ((patientId === 'patient_ramesh' || isDemoSession) && !demoMedMutatedRef.current) {
+        if (isDemoOrMockPatient && !demoMedMutatedRef.current) {
           setMedications(getDemoMedications(patientId));
           setErrorMsg(null);
         }
@@ -393,7 +456,7 @@ export function CaregiverDashboard() {
           if (cancelled) return;
           if (logs.length > 0) {
             setHistoryDoses(logs);
-          } else if (patientId === 'patient_ramesh') {
+          } else if (isDemoOrMockPatient) {
             setHistoryDoses(getMockDoseLogsForRange(patientId, last7Dates));
           } else {
             setHistoryDoses([]);
@@ -403,7 +466,7 @@ export function CaregiverDashboard() {
         .catch((err) => {
           console.warn('7-day history fallback:', err);
           if (cancelled) return;
-          if (patientId === 'patient_ramesh' || isDemoSession) {
+          if (isDemoOrMockPatient) {
             setHistoryDoses(getMockDoseLogsForRange(patientId, last7Dates));
           } else {
             setHistoryDoses([]);
@@ -411,7 +474,7 @@ export function CaregiverDashboard() {
           setIsHistoryLoading(false);
         });
     } else {
-      if (patientId === 'patient_ramesh' || isDemoSession) {
+      if (isDemoOrMockPatient) {
         setHistoryDoses(getMockDoseLogsForRange(patientId, last7Dates));
       } else {
         setHistoryDoses([]);
@@ -425,21 +488,22 @@ export function CaregiverDashboard() {
       unsubCircle();
       unsubMeds();
     };
-  }, [patientId, date, last7Dates, isDemoSession]);
+  }, [patientId, date, last7Dates, isDemoOrMockPatient]);
 
   // Reactive cross-view sync for demo sessions (e.g. adult marks pill taken or adds med)
   useEffect(() => {
-    if (!isDemoSession && patientId !== 'patient_ramesh') return;
+    if (!isDemoOrMockPatient) return;
     const handleSync = () => {
-      setMedications(getDemoMedications('patient_ramesh'));
+      setMedications(getDemoMedications(patientId || 'patient_ramesh'));
       setDoses(getDemoDoseLogs(date, true));
     };
     window.addEventListener(DEMO_SYNC_EVENT, handleSync);
     return () => window.removeEventListener(DEMO_SYNC_EVENT, handleSync);
-  }, [isDemoSession, patientId, date]);
+  }, [isDemoOrMockPatient, patientId, date]);
 
   // Handler to manually resolve an unconfirmed dose
   const handleMarkResolved = async (doseId: string) => {
+    if (!canConfirmDoses) return;
     demoDoseMutatedRef.current = true;
     const now = Timestamp.now();
     // Optimistic local state update
@@ -468,11 +532,13 @@ export function CaregiverDashboard() {
   };
 
   function openAddModal() {
+    if (!canWriteSchedule) return;
     setEditingMed(null);
     setIsModalOpen(true);
   }
 
   function openEditModal(med: MedicationDocument) {
+    if (!canWriteSchedule) return;
     setEditingMed(med);
     setIsModalOpen(true);
   }
@@ -486,7 +552,7 @@ export function CaregiverDashboard() {
     payload: MedicationFormPayload,
     existingId?: string
   ): Promise<void> {
-    if (!patientId) return;
+    if (!patientId || !canWriteSchedule) return;
 
     const existingMed = existingId
       ? medications.find((m) => m.id === existingId)
@@ -522,7 +588,7 @@ export function CaregiverDashboard() {
         )
       );
 
-      if (isDemoSession || patientId === 'patient_ramesh') {
+      if (isDemoOrMockPatient) {
         demoDoseMutatedRef.current = true;
         updateDemoMedication(
           existingId,
@@ -537,6 +603,7 @@ export function CaregiverDashboard() {
           date
         );
         setDoses(getDemoDoseLogs(date, true));
+        if (isDemoSession) return;
       }
 
       try {
@@ -556,9 +623,15 @@ export function CaregiverDashboard() {
           color: payload.color,
           shape: payload.shape,
           newTimes: payload.times,
+          scheduleAppliesToTargetDate:
+            schedule.startDate <= date &&
+            (!schedule.endDate || schedule.endDate >= date) &&
+            (schedule.frequency === 'daily' ||
+              (schedule.daysOfWeek ?? []).includes(new Date(`${date}T12:00:00`).getDay())),
         });
       } catch (err) {
-        console.warn('Medication update notice (offline/demo mode):', err);
+        console.warn('Medication update failed:', err);
+        throw err;
       }
       return;
     }
@@ -597,6 +670,7 @@ export function CaregiverDashboard() {
   }
 
   async function handleToggleActive(med: MedicationDocument) {
+    if (!canWriteSchedule) return;
     const nextActive = !med.active;
     demoMedMutatedRef.current = true;
 
@@ -606,18 +680,29 @@ export function CaregiverDashboard() {
       )
     );
 
-    if (isDemoSession || patientId === 'patient_ramesh') {
+    if (isDemoOrMockPatient) {
       toggleDemoMedicationActive(med.id, nextActive, date);
       setDoses(getDemoDoseLogs(date, true));
+      if (isDemoSession) return;
     }
 
     try {
       await setMedicationActive(med.id, nextActive);
       if (nextActive) {
         await generateTodayLogsForMedication({ ...med, active: true }).catch(() => 0);
+      } else if (patientId) {
+        await reconcileDoseLogsAfterEdit(med.id, patientId, date, {
+          scheduleAppliesToTargetDate: false,
+        }).catch(() => undefined);
       }
     } catch (err) {
-      console.warn('Medication active toggle notice (offline/demo mode):', err);
+      console.warn('Medication active toggle failed:', err);
+      setMedications((prev) =>
+        prev.map((m) =>
+          m.id === med.id ? { ...m, active: med.active } : m
+        )
+      );
+      setErrorMsg('Unable to update prescription status. Please check your connection and try again.');
     }
   }
 
@@ -635,7 +720,7 @@ export function CaregiverDashboard() {
       setCareCircle((prev) => {
         const base: CareCircleDocument =
           prev ??
-          (patientId === 'patient_ramesh'
+          (isDemoOrMockPatient
             ? getMockCareCircle(patientId)
             : {
                 id: patientId,
@@ -643,7 +728,7 @@ export function CaregiverDashboard() {
                 patientName,
                 caregiverIds: isCaregiverRole && currentUid ? [currentUid] : [],
                 members: [],
-                inviteCode: 'MED-7892',
+                ...(isDemoSession ? { inviteCode: 'MED-7892' } : {}),
                 createdAt: Timestamp.now(),
                 updatedAt: Timestamp.now(),
               });
@@ -700,6 +785,11 @@ export function CaregiverDashboard() {
             <p className="text-sm text-ink-secondary mt-1">
               Real-time adherence overview · {date}
             </p>
+            {userProfile?.role === 'dual' && patientName && (
+              <p className="text-sm font-semibold text-brand-teal mt-1">
+                Currently monitoring: {patientName}
+              </p>
+            )}
           </div>
 
           {/* DESIGN.md §6.2: Patient Switcher Button */}
@@ -717,17 +807,28 @@ export function CaregiverDashboard() {
                   onChange={(e) => setSelectedPatientId(e.target.value)}
                   className="bg-transparent font-bold text-brand-teal focus:outline-none cursor-pointer py-1 pr-2"
                 >
-                  {linkedCircles.map((circle) => (
-                    <option key={circle.patientId} value={circle.patientId}>
-                      {circle.patientName}
-                    </option>
-                  ))}
+                  {linkedCircles.map((circle) => {
+                    const isSelected = circle.patientId === patientId;
+                    const optionName = isSelected ? patientName : circle.patientName;
+                    const optionLabel =
+                      isSelected && patientUsername && patientUsername !== optionName
+                        ? `${optionName} (${patientUsername})`
+                        : optionName;
+                    return (
+                      <option key={circle.patientId} value={circle.patientId}>
+                        {optionLabel}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             ) : isCaregiverRole && !patientId ? null : (
               <div className="inline-flex items-center gap-2 px-3 py-2 rounded-btn bg-surface border border-slate-300 shadow-sm text-sm font-semibold text-ink-primary">
                 <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
                 Monitoring: <span className="text-brand-teal font-bold">{patientName}</span>
+                {patientUsername && patientUsername !== patientName && (
+                  <span className="text-xs text-ink-muted font-medium">{patientUsername}</span>
+                )}
               </div>
             )}
           </div>
@@ -780,7 +881,10 @@ export function CaregiverDashboard() {
                     if (pairError) setPairError(null);
                   }}
                   placeholder="e.g. MED-AB12CD"
-                  className="w-full min-h-[44px] px-3.5 py-2 rounded-btn border border-slate-300 text-sm uppercase font-mono tracking-wider focus:outline-none focus:ring-2 focus:ring-brand-teal"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-btn border border-slate-300 bg-surface text-ink-primary placeholder:text-ink-muted text-sm uppercase font-mono tracking-wider focus:outline-none focus:ring-2 focus:ring-brand-teal"
                 />
               </div>
 
@@ -849,19 +953,21 @@ export function CaregiverDashboard() {
                         </a>
                       )}
 
-                      <button
-                        type="button"
-                        onClick={() => void handleMarkResolved(d.id)}
-                        className="
-                          min-h-[44px] px-4 py-2 rounded-btn
-                          bg-white border border-slate-300 text-ink-primary text-sm font-semibold
-                          hover:bg-slate-50 active:bg-slate-100
-                          focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2
-                          shadow-sm transition-colors
-                        "
-                      >
-                        Mark Resolved
-                      </button>
+                      {canConfirmDoses && (
+                        <button
+                          type="button"
+                          onClick={() => void handleMarkResolved(d.id)}
+                          className="
+                            min-h-[44px] px-4 py-2 rounded-btn
+                            bg-white border border-slate-300 text-ink-primary text-sm font-semibold
+                            hover:bg-slate-50 active:bg-slate-100
+                            focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2
+                            shadow-sm transition-colors
+                          "
+                        >
+                          Mark Resolved
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -937,9 +1043,16 @@ export function CaregiverDashboard() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Dose timeline */}
           <section aria-label="Dose timeline" className="lg:col-span-2">
-            <h2 className="text-sm font-bold text-ink-secondary uppercase tracking-wider mb-3">
-              Today&apos;s Live Dose Timeline
-            </h2>
+            <div className="flex items-center gap-2 mb-3">
+              <h2 className="text-sm font-bold text-ink-secondary uppercase tracking-wider">
+                Today&apos;s Live Dose Timeline
+              </h2>
+              {!canWriteSchedule && !canConfirmDoses && (
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-ink-secondary border border-slate-200">
+                  View-only
+                </span>
+              )}
+            </div>
 
             {/* Loading */}
             {isLoading && (
@@ -1022,7 +1135,7 @@ export function CaregiverDashboard() {
                   <span className="text-xs text-brand-teal font-bold font-mono">
                     Code: {careCircle.inviteCode}
                   </span>
-                ) : patientId === 'patient_ramesh' ? (
+                ) : isDemoOrMockPatient ? (
                   <span className="text-xs text-brand-teal font-bold font-mono">
                     Code: MED-7892
                   </span>
@@ -1066,7 +1179,7 @@ export function CaregiverDashboard() {
                       </span>
                     </div>
                   ))
-                ) : (
+                ) : isDemoOrMockPatient ? (
                   /* Primary Caregiver Fallback */
                   <div className="flex items-center gap-3 py-1.5">
                     <div className="h-9 w-9 rounded-full bg-brand-teal-light flex items-center justify-center shrink-0">
@@ -1080,7 +1193,7 @@ export function CaregiverDashboard() {
                       Active
                     </span>
                   </div>
-                )}
+                ) : null}
 
                 {/* Patient */}
                 <div className="flex items-center gap-3 py-1.5">
@@ -1089,7 +1202,11 @@ export function CaregiverDashboard() {
                   </div>
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-ink-primary truncate">{patientName}</p>
-                    <p className="text-xs text-ink-muted">Patient (Self-monitoring)</p>
+                    <p className="text-xs text-ink-muted truncate">
+                      {patientUsername && patientUsername !== patientName
+                        ? `${patientUsername} · Patient (Self-monitoring)`
+                        : 'Patient (Self-monitoring)'}
+                    </p>
                   </div>
                   <span className="ml-auto text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 shrink-0">
                     Patient
@@ -1140,7 +1257,10 @@ export function CaregiverDashboard() {
                           if (pairError) setPairError(null);
                         }}
                         placeholder="e.g. MED-AB12CD"
-                        className="w-full px-3 py-1.5 border border-slate-300 rounded-btn text-xs font-mono uppercase tracking-wider focus:outline-none focus:ring-2 focus:ring-brand-teal"
+                        autoComplete="off"
+                        autoCapitalize="characters"
+                        spellCheck={false}
+                        className="w-full min-h-[44px] px-3 py-1.5 border border-slate-300 bg-surface text-ink-primary placeholder:text-ink-muted rounded-btn text-xs font-mono uppercase tracking-wider focus:outline-none focus:ring-2 focus:ring-brand-teal"
                       />
                     </div>
                     <button
@@ -1164,23 +1284,29 @@ export function CaregiverDashboard() {
           className="mt-8"
         >
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
-            <div>
+            <div className="flex items-center gap-2">
               <h2
                 id="prescriptions-heading"
                 className="text-sm font-bold text-ink-secondary uppercase tracking-wider"
               >
                 Prescriptions
               </h2>
-
+              {!canWriteSchedule && !canConfirmDoses && (
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-ink-secondary border border-slate-200">
+                  View-only
+                </span>
+              )}
             </div>
-            <button
-              type="button"
-              onClick={openAddModal}
-              className="min-h-touch min-w-touch inline-flex items-center justify-center gap-2 px-4 py-2 rounded-btn bg-brand-teal text-white text-sm font-bold hover:bg-brand-teal-dark focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shrink-0"
-            >
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              <span>Add Medication</span>
-            </button>
+            {canWriteSchedule && (
+              <button
+                type="button"
+                onClick={openAddModal}
+                className="min-h-touch min-w-touch inline-flex items-center justify-center gap-2 px-4 py-2 rounded-btn bg-brand-teal text-white text-sm font-bold hover:bg-brand-teal-dark focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shrink-0"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                <span>Add Medication</span>
+              </button>
+            )}
           </div>
 
           {isMedsLoading ? (
@@ -1207,16 +1333,18 @@ export function CaregiverDashboard() {
                   Add {patientName}&apos;s first medication schedule to track daily doses and adherence.
                 </p>
               </div>
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={openAddModal}
-                  className="min-h-touch min-w-touch inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-btn bg-brand-teal text-white text-sm font-bold hover:bg-brand-teal-dark focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shadow-sm"
-                >
-                  <Plus className="w-4 h-4" aria-hidden="true" />
-                  <span>Add First Medication</span>
-                </button>
-              </div>
+              {canWriteSchedule && (
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={openAddModal}
+                    className="min-h-touch min-w-touch inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-btn bg-brand-teal text-white text-sm font-bold hover:bg-brand-teal-dark focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shadow-sm"
+                  >
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                    <span>Add First Medication</span>
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <div className="space-y-3">
@@ -1266,40 +1394,42 @@ export function CaregiverDashboard() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(med)}
-                      aria-label={`Edit ${med.name}`}
-                      className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-btn border border-slate-300 bg-surface text-ink-primary text-sm font-semibold hover:bg-slate-50 focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors"
-                    >
-                      <Pencil className="w-4 h-4" aria-hidden="true" />
-                      Edit
-                    </button>
+                  {canWriteSchedule && (
+                    <div className="flex items-center gap-3 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(med)}
+                        aria-label={`Edit ${med.name}`}
+                        className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-btn border border-slate-300 bg-surface text-ink-primary text-sm font-semibold hover:bg-slate-50 focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors"
+                      >
+                        <Pencil className="w-4 h-4" aria-hidden="true" />
+                        Edit
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleActive(med)}
-                      aria-label={med.active ? `Pause ${med.name}` : `Resume ${med.name}`}
-                      className={`min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-btn border text-sm font-semibold focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors ${
-                        med.active
-                          ? 'border-slate-300 bg-surface text-ink-secondary hover:bg-slate-100'
-                          : 'border-brand-teal bg-brand-teal-light/40 text-brand-teal-dark hover:bg-brand-teal-light'
-                      }`}
-                    >
-                      {med.active ? (
-                        <>
-                          <PauseCircle className="w-4 h-4" aria-hidden="true" />
-                          Pause
-                        </>
-                      ) : (
-                        <>
-                          <PlayCircle className="w-4 h-4" aria-hidden="true" />
-                          Resume
-                        </>
-                      )}
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleActive(med)}
+                        aria-label={med.active ? `Pause ${med.name}` : `Resume ${med.name}`}
+                        className={`min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-btn border text-sm font-semibold focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors ${
+                          med.active
+                            ? 'border-slate-300 bg-surface text-ink-secondary hover:bg-slate-100'
+                            : 'border-brand-teal bg-brand-teal-light/40 text-brand-teal-dark hover:bg-brand-teal-light'
+                        }`}
+                      >
+                        {med.active ? (
+                          <>
+                            <PauseCircle className="w-4 h-4" aria-hidden="true" />
+                            Pause
+                          </>
+                        ) : (
+                          <>
+                            <PlayCircle className="w-4 h-4" aria-hidden="true" />
+                            Resume
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
                 </article>
               ))}
             </div>
@@ -1319,6 +1449,7 @@ export function CaregiverDashboard() {
           onClose={closeModal}
           onSave={handleSaveMedication}
           initialMedication={editingMed}
+          existingMedications={medications}
         />
 
         {/* Care Circle Invite Modal — Phase 4D */}
@@ -1326,7 +1457,7 @@ export function CaregiverDashboard() {
           isOpen={isInviteModalOpen}
           onClose={() => setIsInviteModalOpen(false)}
           inviteCode={
-            careCircle?.inviteCode || (patientId === 'patient_ramesh' ? 'MED-7892' : '')
+            careCircle?.inviteCode || (isDemoOrMockPatient ? 'MED-7892' : '')
           }
           existingEmails={existingInviteEmails}
           onInviteMember={handleInviteMember}

@@ -58,32 +58,34 @@ export function RequireAuth({
   if (!isDemo && userProfile?.username === '') {
     return <Navigate to="/complete-profile" replace />;
   }
-  if (
-    requiredRole &&
-    !isDemo &&
-    userProfile?.role &&
-    userProfile.role !== 'dual' &&
-    userProfile.role !== requiredRole
-  ) {
-    return (
-      <Navigate
-        to={userProfile.role === 'caregiver' ? '/app/caregiver' : '/app/today'}
-        replace
-      />
-    );
+  if (requiredRole && !isDemo) {
+    if (!userProfile?.role) {
+      return <Navigate to="/login" replace />;
+    }
+    if (userProfile.role !== 'dual' && userProfile.role !== requiredRole) {
+      return (
+        <Navigate
+          to={userProfile.role === 'caregiver' ? '/app/caregiver' : '/app/today'}
+          replace
+        />
+      );
+    }
   }
 
   return <>{children}</>;
 }
 
 function LandingRoute() {
-  const { firebaseUser, userProfile, isLoading } = useAuthContext();
+  const { firebaseUser, userProfile, isDemo, isLoading } = useAuthContext();
 
   if (isLoading) {
     return <LoadingScreen />;
   }
 
   if (firebaseUser) {
+    if (!isDemo && !userProfile?.role) {
+      return <Navigate to="/login" replace />;
+    }
     if (userProfile?.role === 'caregiver') {
       return <Navigate to="/app/caregiver" replace />;
     }
@@ -127,29 +129,29 @@ function JoinRoute() {
 export function AppRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<LandingRoute />} />
-      <Route path="/welcome" element={<LandingPage />} />
-      <Route path="/join" element={<JoinRoute />} />
-      <Route path="/login" element={<LoginRoute />} />
-      <Route path="/verify-email" element={<EmailVerificationGate />} />
-      <Route path="/complete-profile" element={<CompleteProfileGate />} />
-      <Route
-        path="/app/today"
-        element={
-          <RequireAuth requiredRole="elderly">
-            <TodayView />
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/app/caregiver"
-        element={
-          <RequireAuth requiredRole="caregiver">
-            <CaregiverDashboard />
-          </RequireAuth>
-        }
-      />
-      <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="/" element={<LandingRoute />} />
+        <Route path="/welcome" element={<LandingPage />} />
+        <Route path="/join" element={<JoinRoute />} />
+        <Route path="/login" element={<LoginRoute />} />
+        <Route path="/verify-email" element={<EmailVerificationGate />} />
+        <Route path="/complete-profile" element={<CompleteProfileGate />} />
+        <Route
+          path="/app/today"
+          element={
+            <RequireAuth requiredRole="elderly">
+              <TodayView />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/app/caregiver"
+          element={
+            <RequireAuth requiredRole="caregiver">
+              <CaregiverDashboard />
+            </RequireAuth>
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }

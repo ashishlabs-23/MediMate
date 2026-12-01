@@ -59,6 +59,11 @@ const PERMISSION_OPTIONS: PermissionOption[] = [
     label: 'Receive missed-dose alerts',
     description: 'Get notified if a scheduled dose remains unconfirmed.',
   },
+  {
+    value: 'confirm_doses' as CareCirclePermission,
+    label: 'Confirm Doses',
+    description: 'Mark or undo doses if the patient needs help',
+  },
 ];
 
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
@@ -116,7 +121,7 @@ export function CareCircleInviteModal({
   const copyTimerRef = useRef<number | null>(null);
   const linkTimerRef = useRef<number | null>(null);
 
-  const effectiveCode = inviteCode.trim() || 'MED-7892';
+  const effectiveCode = inviteCode.trim();
   const inviteLink =
     typeof window !== 'undefined' && window.location.origin
       ? `${window.location.origin}/join?code=${encodeURIComponent(effectiveCode)}`

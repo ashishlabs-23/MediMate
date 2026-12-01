@@ -3,10 +3,11 @@
  * Supports multiple daily HH:mm times, daily vs specific-days schedule, pill shape & color.
  */
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check, Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { AlertTriangle, Check, Plus, Trash2, X } from 'lucide-react';
 import { PillMarker } from '../dose/PillMarker';
 import type { MedicationDocument, PillShape } from '../../types/firestore';
+import { checkMedicationConflicts } from '../../lib/medicationReconciliation';
 
 export interface MedicationFormPayload {
   name: string;
@@ -24,6 +25,7 @@ export interface AddMedicationModalProps {
   onClose: () => void;
   onSave: (payload: MedicationFormPayload, existingId?: string) => Promise<void> | void;
   initialMedication?: MedicationDocument | null | undefined;
+  existingMedications?: MedicationDocument[] | undefined;
 }
 
 interface ColorOption {
@@ -83,6 +85,7 @@ export function AddMedicationModal({
   onClose,
   onSave,
   initialMedication,
+  existingMedications,
 }: AddMedicationModalProps) {
   const isEditMode = Boolean(initialMedication);
 
@@ -162,6 +165,20 @@ export function AddMedicationModal({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, isSubmitting, onClose]);
+
+  const reconciliationWarnings = useMemo(() => {
+    if (!existingMedications || existingMedications.length === 0) return [];
+    return checkMedicationConflicts(
+      {
+        ...(initialMedication?.id ? { id: initialMedication.id } : {}),
+        name,
+        times,
+        frequency,
+        daysOfWeek,
+      },
+      existingMedications
+    );
+  }, [existingMedications, initialMedication?.id, name, times, frequency, daysOfWeek]);
 
   if (!isOpen) return null;
 
@@ -539,6 +556,25 @@ export function AddMedicationModal({
               })}
             </div>
           </fieldset>
+
+          {/* Non-clinical Medication Reconciliation Safety Warnings */}
+          {reconciliationWarnings.length > 0 && (
+            <div
+              role="status"
+              data-testid="reconciliation-warnings"
+              className="rounded-btn border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 space-y-1"
+            >
+              <div className="flex items-center gap-1.5 font-bold">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" aria-hidden="true" />
+                <span>Schedule Safety Check</span>
+              </div>
+              <ul className="list-disc pl-5 space-y-0.5">
+                {reconciliationWarnings.map((w) => (
+                  <li key={w.message}>{w.message}</li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {/* Actions */}
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">

@@ -12,6 +12,11 @@ import { useAuthContext } from '../../contexts/AuthContext';
 import type { AccessibilityPreferences } from '../../types/firestore';
 import { InstallPromptBanner } from '../pwa/InstallPromptBanner';
 import { SettingsModal } from '../settings/SettingsModal';
+import {
+  getLastSyncedAt,
+  getPendingOfflineCount,
+  OFFLINE_QUEUE_EVENT,
+} from '../../lib/offlineQueue';
 
 interface AppShellProps {
   children: ReactNode;
@@ -77,6 +82,32 @@ function RoleSwitcher() {
   );
 }
 
+/**
+ * Displays the active workspace context strip for dual-role users inside a router.
+ */
+function DualWorkspaceBanner() {
+  const location = useLocation();
+  const isCaregiverView = location.pathname.startsWith('/app/caregiver');
+  const isTodayView = location.pathname.startsWith('/app/today');
+
+  if (!isCaregiverView && !isTodayView) {
+    return null;
+  }
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      data-testid="dual-workspace-banner"
+      className="bg-brand-teal-dark/90 text-white text-xs font-semibold px-4 py-1 text-center"
+    >
+      {isCaregiverView
+        ? 'Currently monitoring: Linked Care Circle Patients'
+        : 'Currently managing: My Medicines'}
+    </div>
+  );
+}
+
 export function AppShell({ children }: AppShellProps) {
   const {
     userProfile,
@@ -95,6 +126,28 @@ export function AppShell({ children }: AppShellProps) {
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
+  const uid = firebaseUser?.uid ?? userProfile?.uid ?? '';
+  const [pendingSyncCount, setPendingSyncCount] = useState(() =>
+    uid ? getPendingOfflineCount(uid) : 0
+  );
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() =>
+    uid ? getLastSyncedAt(uid) : null
+  );
+
+  useEffect(() => {
+    if (!uid) {
+      setPendingSyncCount(0);
+      setLastSyncedAt(null);
+      return;
+    }
+    const refreshSyncMeta = () => {
+      setPendingSyncCount(getPendingOfflineCount(uid));
+      setLastSyncedAt(getLastSyncedAt(uid));
+    };
+    refreshSyncMeta();
+    window.addEventListener(OFFLINE_QUEUE_EVENT, refreshSyncMeta);
+    return () => window.removeEventListener(OFFLINE_QUEUE_EVENT, refreshSyncMeta);
+  }, [uid]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -108,7 +161,6 @@ export function AppShell({ children }: AppShellProps) {
     };
   }, []);
 
-  const uid = firebaseUser?.uid ?? userProfile?.uid ?? '';
   const isDemoSession =
     Boolean(isDemo) ||
     uid === 'patient_ramesh' ||
@@ -263,6 +315,8 @@ export function AppShell({ children }: AppShellProps) {
           </div>
         </nav>
 
+        {inRouter && userProfile?.role === 'dual' && <DualWorkspaceBanner />}
+
         {isDemoSession && (
           <div
             role="note"
@@ -280,16 +334,27 @@ export function AppShell({ children }: AppShellProps) {
           </div>
         )}
 
-        {!isOnline && (
+        {(!isOnline || pendingSyncCount > 0) && (
           <div
             role="status"
             aria-live="polite"
             data-testid="offline-status-banner"
-            className="bg-amber-600 border-t border-amber-500 text-white text-xs sm:text-sm px-4 py-1.5 flex items-center justify-center gap-2 text-center"
+            className="bg-amber-600 border-t border-amber-500 text-white text-xs sm:text-sm px-4 py-1.5 flex flex-wrap items-center justify-center gap-2 text-center"
           >
             <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>
-              Working Offline · Dose records are saved locally and will automatically sync when reconnected.
+              {!isOnline
+                ? 'Working Offline · Changes are queued locally and will sync when reconnected.'
+                : 'Reconnecting · Syncing queued dose actions…'}
+              {pendingSyncCount > 0
+                ? ` (${pendingSyncCount} action${pendingSyncCount > 1 ? 's' : ''} waiting to sync)`
+                : ''}
+              {lastSyncedAt
+                ? ` · Last synchronized: ${new Date(lastSyncedAt).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}`
+                : ''}
             </span>
           </div>
         )}

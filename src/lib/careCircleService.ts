@@ -7,6 +7,7 @@ import {
   Timestamp,
   arrayUnion,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -24,6 +25,7 @@ import { db } from './firebase';
 import type {
   CareCircleDocument,
   CareCircleMember,
+  CareCirclePermission,
   CareInviteDocument,
 } from '../types/firestore';
 
@@ -160,7 +162,18 @@ export async function redeemCareInviteCode(
     throw new Error('Invite code not found or no longer active.');
   }
 
-  const invite = inviteSnap.data();
+  const invite = inviteSnap.data() as Partial<CareInviteDocument>;
+  if (typeof invite.expiresAt?.toMillis === 'function' && invite.expiresAt.toMillis() < Date.now()) {
+    throw new Error('This invite code has expired. Please ask the patient for a new code.');
+  }
+  if (
+    typeof invite.maxUses === 'number' &&
+    typeof invite.useCount === 'number' &&
+    invite.useCount >= invite.maxUses
+  ) {
+    throw new Error('This invite code has reached its redemption limit.');
+  }
+
   const patientId = String(invite.patientId ?? '');
   if (!patientId || patientId === caregiver.uid) {
     throw new Error('Cannot redeem your own patient invite code.');
@@ -190,7 +203,7 @@ export async function redeemCareInviteCode(
     displayName: caregiver.displayName || 'Caregiver',
     email: caregiver.email || '',
     role: circle && Array.isArray(circle.caregiverIds) && circle.caregiverIds.length === 0 ? 'primary' : 'secondary',
-    permissions: ['read', 'write_schedule', 'receive_alerts'],
+    permissions: ['read', 'write_schedule', 'confirm_doses', 'receive_alerts'],
     status: 'active',
     invitedAt: now,
     joinedAt: now,
@@ -214,6 +227,10 @@ export async function redeemCareInviteCode(
     });
   }
 
+  await setDoc(doc(db, 'care_circles', patientId, 'members', caregiver.uid), newMember).catch(
+    () => undefined
+  );
+
   // Once updated, the caregiver is authenticated and officially listed in caregiverIds,
   // granting full read permissions under firestore.rules.
   const finalSnap = await getDoc(circleRef);
@@ -225,4 +242,127 @@ export async function redeemCareInviteCode(
     ...(finalSnap.data() as CareCircleDocument),
     id: finalSnap.id,
   };
+}
+
+/**
+ * Removes a caregiver member from a patient's care circle.
+ * Filters `memberUserId` out of both `caregiverIds` and `members`.
+ */
+export async function removeCareCircleMember(
+  patientId: string,
+  memberUserId: string
+): Promise<void> {
+  const circleRef = doc(collection(db, 'care_circles'), patientId);
+  const snap = await getDoc(circleRef);
+  if (!snap.exists()) {
+    return;
+  }
+
+  const data = snap.data() as CareCircleDocument;
+  const nextCaregiverIds = (
+    Array.isArray(data.caregiverIds) ? data.caregiverIds : []
+  ).filter((id) => id !== memberUserId);
+  const nextMembers = (
+    Array.isArray(data.members) ? data.members : []
+  ).filter((m) => m.userId !== memberUserId);
+
+  await updateDoc(circleRef, {
+    caregiverIds: nextCaregiverIds,
+    members: nextMembers,
+    updatedAt: serverTimestamp(),
+  });
+
+  await deleteDoc(doc(db, 'care_circles', patientId, 'members', memberUserId)).catch(
+    () => undefined
+  );
+}
+
+/**
+ * Updates a caregiver member's granular permissions on both `care_circles/{patientId}.members`
+ * and `care_circles/{patientId}/members/{memberUserId}`. Always preserves `'read'`.
+ */
+export async function updateCareCircleMemberPermissions(
+  patientId: string,
+  memberUserId: string,
+  permissions: CareCirclePermission[]
+): Promise<void> {
+  const normalizedPermissions: CareCirclePermission[] = Array.from(
+    new Set<CareCirclePermission>(['read', ...permissions])
+  );
+
+  const circleRef = doc(collection(db, 'care_circles'), patientId);
+  const snap = await getDoc(circleRef);
+  if (!snap.exists()) {
+    return;
+  }
+
+  const data = snap.data() as CareCircleDocument;
+  const members = Array.isArray(data.members) ? data.members : [];
+  let updatedMember: CareCircleMember | null = null;
+
+  const nextMembers = members.map((member) => {
+    if (member.userId !== memberUserId) {
+      return member;
+    }
+    updatedMember = {
+      ...member,
+      permissions: normalizedPermissions,
+    };
+    return updatedMember;
+  });
+
+  await updateDoc(circleRef, {
+    members: nextMembers,
+    updatedAt: serverTimestamp(),
+  });
+
+  if (updatedMember) {
+    await setDoc(
+      doc(db, 'care_circles', patientId, 'members', memberUserId),
+      updatedMember,
+      { merge: true }
+    ).catch(() => undefined);
+  }
+}
+
+/**
+ * Rotates a patient's care circle invite code:
+ * deactivates the previous `care_invites/{oldCode}` if present,
+ * creates/syncs the new active `care_invites/{newCode}`,
+ * and updates `care_circles/{patientId}` with the new `inviteCode`.
+ */
+export async function rotateCareInviteCode(
+  patientId: string,
+  oldCode: string | null | undefined,
+  patientName: string,
+  createdBy: string
+): Promise<string> {
+  const newCode = generateInviteCode();
+  const normalizedOld = oldCode?.trim().toUpperCase();
+
+  if (normalizedOld) {
+    const oldRef = doc(collection(db, 'care_invites'), normalizedOld);
+    await updateDoc(oldRef, {
+      active: false,
+      updatedAt: serverTimestamp(),
+    }).catch(() => {
+      // Ignore if the old invite record does not exist
+    });
+  }
+
+  await createOrSyncCareInvite({
+    code: newCode,
+    patientId,
+    patientName,
+    createdBy,
+    active: true,
+  });
+
+  const circleRef = doc(collection(db, 'care_circles'), patientId);
+  await updateDoc(circleRef, {
+    inviteCode: newCode,
+    updatedAt: serverTimestamp(),
+  });
+
+  return newCode;
 }

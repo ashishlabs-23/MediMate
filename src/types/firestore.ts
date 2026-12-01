@@ -24,7 +24,12 @@ export type UserRole = 'elderly' | 'caregiver' | 'dual';
 
 export type CareCircleMemberRole = 'primary' | 'secondary';
 export type CareCircleMemberStatus = 'active' | 'invited' | 'declined';
-export type CareCirclePermission = 'read' | 'write_schedule' | 'receive_alerts';
+export type CareCirclePermission =
+  | 'read'
+  | 'write_schedule'
+  | 'confirm_doses'
+  | 'receive_alerts'
+  | 'invite_members';
 
 // ============================================================================
 // /users/{uid}
@@ -79,6 +84,9 @@ export interface CareInviteDocument {
   patientName: string;
   createdBy: string;
   active: boolean;
+  expiresAt?: Timestamp | null;
+  maxUses?: number | null;
+  useCount?: number;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

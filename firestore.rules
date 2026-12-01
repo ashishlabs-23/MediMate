@@ -35,6 +35,29 @@ service cloud.firestore {
       return isSelf(patientId) || isCaregiverFor(patientId);
     }
 
+    // Returns true when the requesting caregiver has an active member document
+    // under care_circles/{patientId}/members/{uid} granting `perm`.
+    function hasCaregiverPermission(patientId, perm) {
+      return isAuthed()
+        && exists(/databases/$(database)/documents/care_circles/$(patientId)/members/$(uid()))
+        && get(/databases/$(database)/documents/care_circles/$(patientId)/members/$(uid())).data.status == 'active'
+        && perm in get(/databases/$(database)/documents/care_circles/$(patientId)/members/$(uid())).data.permissions;
+    }
+
+    // Patient or caregiver with write_schedule (or legacy caregiver without a members/{uid} doc).
+    function canWriteSchedule(patientId) {
+      return isSelf(patientId)
+        || hasCaregiverPermission(patientId, 'write_schedule')
+        || (isCaregiverFor(patientId) && !exists(/databases/$(database)/documents/care_circles/$(patientId)/members/$(uid())));
+    }
+
+    // Patient or caregiver with confirm_doses (or legacy caregiver without a members/{uid} doc).
+    function canConfirmDoses(patientId) {
+      return isSelf(patientId)
+        || hasCaregiverPermission(patientId, 'confirm_doses')
+        || (isCaregiverFor(patientId) && !exists(/databases/$(database)/documents/care_circles/$(patientId)/members/$(uid())));
+    }
+
     // Validates controlled self-join onto care_circles/{patientId} using an active care_invites/{code} doc.
     function isValidCaregiverSelfJoin(patientId) {
       return isAuthed()
@@ -138,6 +161,14 @@ service cloud.firestore {
         );
 
       allow delete: if isAuthed() && uid() == patientId;
+
+      match /members/{caregiverUid} {
+        allow read: if isAuthed() && (uid() == patientId || uid() == caregiverUid || isCaregiverFor(patientId));
+
+        allow create: if isAuthed() && (uid() == patientId || (uid() == caregiverUid && isCaregiverFor(patientId) && request.resource.data.userId == caregiverUid));
+
+        allow update, delete: if isAuthed() && uid() == patientId;
+      }
     }
 
     // =========================================================================
@@ -151,23 +182,21 @@ service cloud.firestore {
           || canAccessPatient(resource.data.patientId)
           || resource.data.createdBy == uid());
 
-      // Collection queries use client-side filters (where('patientId', '==', ...)).
-      // Firestore cannot evaluate cross-document lookups (care_circles) statically
-      // in list rules, so list requires authenticated user.
-      allow list: if isAuthed();
+      // Firestore rules are not filters; authorize every returned document.
+      allow list: if isAuthed() && canAccessPatient(resource.data.patientId);
 
       allow create: if isAuthed()
         && request.resource.data.patientId is string
-        && (canAccessPatient(request.resource.data.patientId) || request.resource.data.createdBy == uid());
+        && canWriteSchedule(request.resource.data.patientId);
 
       allow update: if isAuthed()
         && resource != null
-        && (canAccessPatient(resource.data.patientId) || resource.data.createdBy == uid())
+        && canWriteSchedule(resource.data.patientId)
         && request.resource.data.patientId == resource.data.patientId;
 
       allow delete: if isAuthed()
         && resource != null
-        && (canAccessPatient(resource.data.patientId) || resource.data.createdBy == uid());
+        && canWriteSchedule(resource.data.patientId);
     }
 
     // =========================================================================
@@ -181,25 +210,62 @@ service cloud.firestore {
       allow get: if isAuthed()
         && (resource == null || canAccessPatient(resource.data.patientId));
 
-      // Collection queries use client-side filters (where('patientId', '==', ...)).
-      allow list: if isAuthed();
+      // Firestore rules are not filters; authorize every returned document.
+      allow list: if isAuthed() && canAccessPatient(resource.data.patientId);
 
       allow create: if isAuthed()
         && request.resource.data.patientId is string
-        && canAccessPatient(request.resource.data.patientId)
+        && canWriteSchedule(request.resource.data.patientId)
         && request.resource.data.snoozeCount == 0;
 
       allow update: if isAuthed()
         && resource != null
-        && canAccessPatient(resource.data.patientId)
+        && canConfirmDoses(resource.data.patientId)
         && request.resource.data.patientId == resource.data.patientId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+             'status',
+             'snoozeCount',
+             'snoozedAt',
+             'snoozeUntil',
+             'takenAt',
+             'takenBy',
+             'escalatedAt',
+             'missedAt',
+             'followUpSent',
+             'escalationAlertSent',
+             'medicationName',
+             'dosage',
+             'instructions',
+             'color',
+             'shape',
+             'scheduledTime',
+             'updatedAt'
+           ])
         && resource.data.status != 'taken'
         && resource.data.status != 'missed'
         && request.resource.data.snoozeCount is int
         && request.resource.data.snoozeCount >= resource.data.snoozeCount
         && request.resource.data.snoozeCount <= 1;
 
-      allow delete: if false;
+      // Allow cleanup of pending (non-taken, non-missed) logs during schedule edits or pause.
+      allow delete: if isAuthed()
+        && resource != null
+        && canWriteSchedule(resource.data.patientId)
+        && resource.data.status != 'taken'
+        && resource.data.status != 'missed';
+    }
+
+    // =========================================================================
+    // /medication_audit/{eventId}
+    // =========================================================================
+    match /medication_audit/{eventId} {
+      allow read: if isAuthed() && canAccessPatient(resource.data.patientId);
+      allow create: if isAuthed()
+        && request.resource.data.patientId is string
+        && request.resource.data.actorUid == uid()
+        && canAccessPatient(request.resource.data.patientId)
+        && request.resource.data.action in ['created', 'updated', 'paused', 'resumed'];
+      allow update, delete: if false;
     }
   }
 }

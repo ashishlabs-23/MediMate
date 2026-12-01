@@ -41,6 +41,7 @@ import type {
   UserDocument,
 } from '../types/firestore';
 import { isValidUsername, normalizeUsername, sanitizePlainText } from './authValidation';
+import { generateInviteCode } from './careCircleService';
 
 // ============================================================================
 // Generic converter factories
@@ -262,6 +263,12 @@ export async function createMedication(
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   } as WithFieldValue<MedicationDocument>);
+  await recordMedicationAuditEvent({
+    patientId: data.patientId,
+    medicationId: ref.id,
+    action: 'created',
+    after: { ...data, id: ref.id },
+  });
 
   return {
     ...data,
@@ -279,10 +286,20 @@ export async function updateMedication(
   patch: Partial<Omit<MedicationDocument, 'id' | 'patientId' | 'createdBy' | 'createdAt'>>
 ): Promise<void> {
   const ref = doc(medicationsCol(), medicationId);
+  const existing = await getDoc(ref);
   await updateDoc(ref, {
     ...patch,
     updatedAt: serverTimestamp(),
   });
+  if (existing.exists()) {
+    await recordMedicationAuditEvent({
+      patientId: existing.data().patientId,
+      medicationId,
+      action: 'updated',
+      before: existing.data(),
+      after: { ...existing.data(), ...patch },
+    });
+  }
 }
 
 /**
@@ -294,10 +311,20 @@ export async function setMedicationActive(
   active: boolean
 ): Promise<void> {
   const ref = doc(medicationsCol(), medicationId);
+  const existing = await getDoc(ref);
   await updateDoc(ref, {
     active,
     updatedAt: serverTimestamp(),
   });
+  if (existing.exists()) {
+    await recordMedicationAuditEvent({
+      patientId: existing.data().patientId,
+      medicationId,
+      action: active ? 'resumed' : 'paused',
+      before: existing.data(),
+      after: { ...existing.data(), active },
+    });
+  }
 }
 
 // ============================================================================
@@ -451,7 +478,7 @@ export async function inviteCareCircleMember(
     patientName: patientId === 'patient_ramesh' ? 'Ramesh Sharma' : 'Patient',
     caregiverIds: initialCaregiverIds,
     members: [member],
-    inviteCode: 'MED-7892',
+    inviteCode: generateInviteCode(),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   } as WithFieldValue<CareCircleDocument>);
@@ -477,6 +504,7 @@ export async function reconcileDoseLogsAfterEdit(
     color?: string;
     shape?: string;
     newTimes?: string[]; // new schedule times e.g. ['21:00']
+    scheduleAppliesToTargetDate?: boolean;
   }
 ): Promise<void> {
   // Fetch existing dose logs for this patient on today's date
@@ -511,8 +539,21 @@ export async function reconcileDoseLogsAfterEdit(
   if (patch.color !== undefined) metaUpdate.color = patch.color;
   if (patch.shape !== undefined) metaUpdate.shape = patch.shape;
 
+  if (patch.scheduleAppliesToTargetDate === false) {
+    for (const { ref: existingRef, data } of matchingDocs) {
+      if (data.status === 'taken' || data.status === 'missed') {
+        batch.update(existingRef, metaUpdate);
+      } else {
+        batch.delete(existingRef);
+      }
+      batchCount++;
+    }
+    if (batchCount > 0) await batch.commit();
+    return;
+  }
+
   if (patch.newTimes !== undefined && patch.newTimes.length > 0) {
-    const sortedNewTimes = [...patch.newTimes].sort();
+    const sortedNewTimes = [...new Set(patch.newTimes)].sort();
     const untakenDocs = matchingDocs.filter(
       (m) => m.data.status !== 'taken' && m.data.status !== 'missed'
     );
@@ -526,27 +567,29 @@ export async function reconcileDoseLogsAfterEdit(
       batchCount++;
     }
 
-    // Reuse existing untaken docs by updating their scheduledTime in-place (no delete needed)
-    const reusableCount = Math.min(untakenDocs.length, sortedNewTimes.length);
-    for (let i = 0; i < reusableCount; i++) {
-      const timeStr = sortedNewTimes[i];
-      const colonIdx = timeStr.indexOf(':');
-      if (colonIdx <= 0) continue;
-      const hh = Number(timeStr.slice(0, colonIdx));
-      const mm = Number(timeStr.slice(colonIdx + 1));
-      if (Number.isNaN(hh) || Number.isNaN(mm)) continue;
-
-      const scheduledTime = new Date(year, month - 1, day, hh, mm, 0, 0);
-      batch.update(untakenDocs[i].ref, {
-        ...metaUpdate,
-        scheduledTime: Timestamp.fromDate(scheduledTime),
-      });
+    // Keep unchanged pending times, and delete only pending documents whose
+    // old time no longer belongs to the edit.
+    const pendingTimes = new Set<string>();
+    for (const { ref: pendingRef, data } of untakenDocs) {
+      const scheduled = new Date(data.scheduledTime.toMillis());
+      const oldTime = `${String(scheduled.getHours()).padStart(2, '0')}:${String(scheduled.getMinutes()).padStart(2, '0')}`;
+      if (sortedNewTimes.includes(oldTime)) {
+        batch.update(pendingRef, metaUpdate);
+        pendingTimes.add(oldTime);
+      } else {
+        batch.delete(pendingRef);
+      }
       batchCount++;
     }
 
-    // If there are more new times than existing untaken docs, create new ones
-    for (let i = reusableCount; i < sortedNewTimes.length; i++) {
-      const timeStr = sortedNewTimes[i];
+    const takenTimes = new Set(takenDocs.map(({ data }) => {
+      const scheduled = new Date(data.scheduledTime.toMillis());
+      return `${String(scheduled.getHours()).padStart(2, '0')}:${String(scheduled.getMinutes()).padStart(2, '0')}`;
+    }));
+
+    // Recreate each pending dose with an ID matching its new scheduled time.
+    for (const timeStr of sortedNewTimes) {
+      if (takenTimes.has(timeStr) || pendingTimes.has(timeStr)) continue;
       const colonIdx = timeStr.indexOf(':');
       if (colonIdx <= 0) continue;
       const hh = Number(timeStr.slice(0, colonIdx));
@@ -595,3 +638,27 @@ export async function reconcileDoseLogsAfterEdit(
     await batch.commit();
   }
 }
+
+async function recordMedicationAuditEvent(input: {
+  patientId: string;
+  medicationId: string;
+  action: 'created' | 'updated' | 'paused' | 'resumed';
+  before?: DocumentData | null;
+  after?: DocumentData | null;
+}): Promise<void> {
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid) return;
+  try {
+    await setDoc(doc(collection(db, 'medication_audit')), {
+      patientId: input.patientId,
+      medicationId: input.medicationId,
+      actorUid,
+      action: input.action,
+      before: input.before ?? null,
+      after: input.after ?? null,
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+        console.warn('Medication audit event could not be recorded:', err);
+      }
+    }

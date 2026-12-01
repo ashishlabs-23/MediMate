@@ -429,7 +429,9 @@ describe('firestore.rules — R2 & R6 Security Rules Verification', () => {
       expect(doseBlock).toContain('request.resource.data.snoozeCount is int');
       expect(doseBlock).toContain('request.resource.data.snoozeCount >= resource.data.snoozeCount');
       expect(doseBlock).toContain('request.resource.data.snoozeCount <= 1');
-      expect(doseBlock).toContain('allow delete: if false;');
+      expect(doseBlock).toContain('allow delete: if isAuthed()');
+      expect(doseBlock).toContain("resource.data.status != 'taken'");
+      expect(doseBlock).toContain("resource.data.status != 'missed'");
     });
   });
 
