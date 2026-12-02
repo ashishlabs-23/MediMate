@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseVoiceCommand } from '../../src/lib/voiceCommands';
+import { parseVoiceCommand, parseVoicePeriod } from '../../src/lib/voiceCommands';
 
 describe('Phase 7: parseVoiceCommand', () => {
   it('recognizes read_next, list_today, mark_taken, snooze, and call_caregiver intents', () => {
@@ -15,6 +15,12 @@ describe('Phase 7: parseVoiceCommand', () => {
     expect(parseVoiceCommand('No cancel', { awaitingConfirmation: true })).toBe('confirm_no');
     expect(parseVoiceCommand('Which medicine is due?')).toBe('read_next');
     expect(parseVoiceCommand('I had my tablet')).toBe('mark_taken');
+    expect(parseVoiceCommand('What is the dose for morning?')).toBe('list_period');
+    expect(parseVoicePeriod('What is the dose for morning?')).toBe('morning');
+    expect(parseVoicePeriod('Night bedtime pills')).toBe('night');
+    expect(parseVoiceCommand('What is the weather today?')).toBe('unknown');
+    expect(parseVoiceCommand('What is the weather?')).toBe('unknown');
+    expect(parseVoiceCommand('Tell me a joke')).toBe('unknown');
     expect(parseVoiceCommand('hello world')).toBe('unknown');
   });
 });

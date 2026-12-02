@@ -20,7 +20,7 @@ import { Timestamp } from 'firebase/firestore';
 import { Check, CheckCircle2, HelpCircle, Link2, Mail, MessageCircle, Mic, Phone, Plus, RefreshCw, Share2, Users, Volume2, X } from 'lucide-react';
 import { createMedication, subscribeToCareCircle, subscribeToDoseLogs, subscribeToMedications, updateDoseLog } from '../lib/firestore';
 import { estimateRefillStatus } from '../lib/refillEstimator';
-import { todayInTimezone } from '../lib/timezone';
+import { formatTimeHHmmInTimezone, formatTimestampInTimezone, todayInTimezone } from '../lib/timezone';
 import {
   rotateCareInviteCode,
   updateCareCircleMemberPermissions,
@@ -45,6 +45,7 @@ import { playConfirmationChime, speakText, startRepeatingAlarm } from '../lib/so
 import {
   isSpeechRecognitionSupported,
   listenForVoiceCommand,
+  parseVoicePeriod,
   type VoiceCommandIntent,
 } from '../lib/voiceCommands';
 import { useReminderScheduler } from '../hooks/useReminderScheduler';
@@ -921,6 +922,38 @@ export function TodayView() {
         handleReadNextDose();
         return;
       }
+      if (intent === 'list_period') {
+        const period = parseVoicePeriod(transcript);
+        const matchesPeriod = (hour: number): boolean => {
+          if (period === 'morning') return hour >= 5 && hour < 12;
+          if (period === 'afternoon') return hour >= 12 && hour < 17;
+          if (period === 'evening') return hour >= 17 && hour < 21;
+          if (period === 'night') return hour >= 21 || hour < 5;
+          return false;
+        };
+        const periodDoses = doses.filter((d) => {
+          const hhmm = formatTimeHHmmInTimezone(d.scheduledTime.toDate(), userProfile?.timezone);
+          const hour = Number(hhmm.split(':')[0]);
+          return Number.isFinite(hour) && matchesPeriod(hour);
+        });
+        const label = period ?? 'selected time';
+        const msg =
+          periodDoses.length === 0
+            ? `You have no medicines scheduled for the ${label}.`
+            : `Your ${label} doses: ${periodDoses
+                .map(
+                  (d) =>
+                    `${d.medicationName} ${d.dosage} at ${formatTimestampInTimezone(
+                      d.scheduledTime,
+                      userProfile?.timezone
+                    )} (${d.status})`
+                )
+                .join(', ')}.`;
+        setVoiceFeedback(msg);
+        setLiveMessage(msg);
+        speakIfEnabled(msg);
+        return;
+      }
       if (intent === 'list_today') {
         const summary =
           doses.length === 0
@@ -973,12 +1006,12 @@ export function TodayView() {
         speakIfEnabled(promptMsg);
         return;
       }
-      const fallback = `Heard "${transcript}". Try saying "What medicine is next?", "What are my medicines today?", "Mark as taken", "Snooze", or "Call caregiver".`;
+      const fallback = `I can only help with your MediMate medicines and reminders (heard "${transcript}"). Try asking "What is my morning dose?", "What medicine is next?", "Mark as taken", or "Call caregiver".`;
       setVoiceFeedback(fallback);
       setLiveMessage(fallback);
       speakIfEnabled(fallback);
     },
-    [doses, nextDose, allDosesTaken, activeAlarmDose, pendingVoiceConfirm, handleTaken, handleSnooze, stopActiveAlarm, handleReadNextDose, speakIfEnabled]
+    [doses, nextDose, allDosesTaken, activeAlarmDose, pendingVoiceConfirm, userProfile?.timezone, handleTaken, handleSnooze, stopActiveAlarm, handleReadNextDose, speakIfEnabled]
   );
 
   const handleVoiceAssistClick = () => {

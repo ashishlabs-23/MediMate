@@ -16,7 +16,7 @@ A digital medication companion that helps older adults manage their prescribed m
 | Backend Logic | Firebase Cloud Functions v2 (Node 20) |
 | Automation Backend | Node 20 + Express + node-cron (Render) |
 | PWA | Vite PWA Plugin + Web Manifest + FCM Service Worker |
-| Testing | Vitest (34 unit + 123 E2E = 157 tests) |
+| Testing | Vitest (unit, rules, E2E) + Playwright + `@axe-core/playwright` (UI & accessibility) |
 
 **Firebase Project:** `medimate-e27da`
 
@@ -100,6 +100,37 @@ scheduled → due → taken ✓
 | Snooze duration | T+10 min (max 1 snooze) |
 | Gentle follow-up reminder | T+15 min |
 | Caregiver escalation | T+30 min |
+
+---
+
+## How MediMate Works
+
+### 1. Patient Today View (`elderly` & `dual` personal workspace)
+- **Single-Column Focus:** Displays one prominent **Next Due Dose** card with large `>= 44×44 px` **Taken ✓** and **Remind Me in 10 min** buttons, followed by **Remaining Today** for later doses.
+- **Safety Guards:** Includes an **8-second Undo toast** after marking a dose taken, a **2-hour early confirmation guard** (prevents accidentally confirming a dose way too early), and a **max 1 snooze** limit per dose.
+- **Dual-User Separation:** Users with the `dual` role can switch between **My Medicines** (their own schedule, including a collapsible **My Medicines** overview) and **Caregiver Dashboard** (monitoring linked patients) using the header switcher.
+
+### 2. Voice Assist Agent (`src/lib/voiceCommands.ts` + `src/lib/sound.ts`)
+- **Browser Locale & Live Feedback:** Uses Web Speech Recognition with the device's English locale (`en-IN` fallback), live interim transcripts (`"Hearing: ..."`), and a toggleable **Stop Listening** button.
+- **Supported Voice Commands:**
+  - **Next dose:** *"What medicine is next?"*, *"Which medicine is due?"*, *"Repeat instructions"* → Reads and speaks the next scheduled medicine, dosage, and instructions.
+  - **Time-of-day queries:** *"What is the dose for morning?"*, *"Afternoon medicines"*, *"Evening doses"*, *"Night / bedtime pills"* → Filters today's doses by time of day in the patient's timezone (`05:00–11:59`, `12:00–16:59`, `17:00–20:59`, `21:00–04:59`) and reads them aloud.
+  - **Full today's schedule:** *"What medicines are scheduled today?"*, *"Remaining medicines"* → Summarizes and speaks all doses for today.
+  - **Mark taken / Snooze (2-step confirmation):** *"Mark as taken"*, *"I had my tablet"*, *"Snooze"*, *"Remind me later"* → Opens a confirmation prompt and speaks it aloud; users can tap **Yes, Confirm / Cancel** or say **"Yes"** / **"No"** hands-free.
+  - **Caregiver help & alarm stop:** *"Call caregiver"* / *"Help"* opens the **Need Help?** modal; *"Stop alarm"* / *"Silence"* stops an active in-app repeating alarm.
+- **Out-of-Scope & Mobile Fallbacks:**
+  - **Irrelevant questions** (e.g. *"What is the weather today?"*, *"Tell me a joke"*) are rejected as out-of-scope (`unknown`) and replied to with: *"I can only help with your MediMate medicines and reminders..."* plus example commands.
+  - **Mobile / Mic Errors:** Specific errors (`not-allowed`, `no-speech`, `audio-capture`, `network`) are preserved and shown with one-tap fallback chips (**Read Next**, **Today's Medicines**, **Call Caregiver**) and a **Dismiss** button.
+
+### 3. Multi-Stage Reminders & Alarms
+- **In-App & Web Push Cadence:** Sends **T-5m** early warning, **T=0** due reminder (with in-app repeating chime + spoken reminder and **Stop Alarm** button), **T+2m** and **T+5m** follow-ups, **T+15m** gentle reminder, and **T+30m+** caregiver escalation.
+- **Background Automation:** Render (`server/src/index.ts`) runs a 1-minute cron (`* * * * *`) kept awake by a 5-minute GitHub Actions workflow (`.github/workflows/render-keepalive.yml` hitting `/ping` and `/api/jobs/check-due-doses`).
+
+### 4. Caregiver Dashboard, Care Circle & Medicine Forms
+- **Monitoring & Escalation:** Caregivers link via `MED-XXXXXX` invite codes, view compliance badges and 7-day history, acknowledge escalations (persisted via `acknowledgedBy` / `acknowledgedAt`), and confirm/miss unresolved doses behind an explicit confirmation dialog.
+- **Caregiver Help Phone:** Both the caregiver (in the Care Circle sidebar) and patient (in **Family & Care Circle**) can save a **Caregiver Help Phone** number (`caregiverPhone`) used by the patient's one-tap **Call Caregiver** (`tel:`) button in **Need Help?**.
+- **Medicine Forms & Safety Warnings:** Supports **Round**, **Capsule**, **Oval**, **Square**, **Eye / Ear Drops**, **Syrup / Liquid**, **Inhaler**, **Injection**, and **Cream / Ointment**, with duplicate-name, exact-time, and $\le 30\text{ min}$ spacing warnings plus tablet refill estimation.
+- **Offline Sync & Token Privacy:** Patient `taken`/`snooze` and caregiver `med_update`/`med_toggle_active` queue offline (`permission-denied` errors are never queued), and FCM tokens are stored in owner-only `/users/{uid}/private/push_tokens`.
 
 ---
 

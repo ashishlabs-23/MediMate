@@ -6,6 +6,7 @@
 export type VoiceCommandIntent =
   | 'read_next'
   | 'list_today'
+  | 'list_period'
   | 'mark_taken'
   | 'snooze'
   | 'call_caregiver'
@@ -13,6 +14,22 @@ export type VoiceCommandIntent =
   | 'confirm_yes'
   | 'confirm_no'
   | 'unknown';
+
+export type VoicePeriod = 'morning' | 'afternoon' | 'evening' | 'night';
+
+export function parseVoicePeriod(rawTranscript: string): VoicePeriod | null {
+  const text = rawTranscript.trim().toLowerCase();
+  if (!text) return null;
+  if (text.includes('morning') || text.includes('breakfast')) return 'morning';
+  if (text.includes('afternoon') || text.includes('lunch') || text.includes('noon')) {
+    return 'afternoon';
+  }
+  if (text.includes('evening') || text.includes('dinner')) return 'evening';
+  if (text.includes('night') || text.includes('bedtime') || text.includes('sleep')) {
+    return 'night';
+  }
+  return null;
+}
 
 export function parseVoiceCommand(
   rawTranscript: string,
@@ -68,21 +85,29 @@ export function parseVoiceCommand(
   ) {
     return 'call_caregiver';
   }
+  if (parseVoicePeriod(text) !== null) {
+    return 'list_period';
+  }
   if (
-    text.includes('today') ||
     text.includes('schedule') ||
     text.includes('all medicine') ||
     text.includes('remaining') ||
-    text.includes('list')
+    text.includes('list') ||
+    (text.includes('today') &&
+      /\b(medicine|medicines|meds|dose|doses|pill|pills|tablet|tablets|take)\b/.test(text))
   ) {
     return 'list_today';
   }
   if (
-    text.includes('what') ||
     text.includes('next') ||
     text.includes('repeat') ||
     text.includes('instruction') ||
     text.includes('which medicine') ||
+    text.includes('what medicine') ||
+    text.includes('what dose') ||
+    text.includes('what pill') ||
+    text.includes('what tablet') ||
+    text.includes('what should i take') ||
     text.includes('dosage') ||
     text.includes('due')
   ) {
