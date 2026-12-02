@@ -41,7 +41,7 @@ import {
   saveDemoMedication,
   updateDemoDoseLog,
 } from '../lib/demoStore';
-import { playConfirmationChime, speakReminder, startRepeatingAlarm } from '../lib/sound';
+import { playConfirmationChime, speakText, startRepeatingAlarm } from '../lib/sound';
 import {
   isSpeechRecognitionSupported,
   listenForVoiceCommand,
@@ -134,6 +134,7 @@ export function TodayView() {
   const [showMyMedicines, setShowMyMedicines] = useState(false);
   const [activeAlarmDose, setActiveAlarmDose] = useState<DoseLogDocument | null>(null);
   const stopAlarmRef = useRef<(() => void) | null>(null);
+  const stopVoiceListeningRef = useRef<(() => void) | null>(null);
   const inlineModalTriggerRef = useRef<HTMLElement | null>(null);
 
   const stopActiveAlarm = useCallback(() => {
@@ -146,6 +147,8 @@ export function TodayView() {
     return () => {
       stopAlarmRef.current?.();
       stopAlarmRef.current = null;
+      stopVoiceListeningRef.current?.();
+      stopVoiceListeningRef.current = null;
     };
   }, []);
   const [careCircleActionError, setCareCircleActionError] = useState<string | null>(null);
@@ -865,6 +868,17 @@ export function TodayView() {
 
   const allDosesTaken = doses.length > 0 && doses.every((d) => d.status === 'taken');
 
+  const soundEnabled = userProfile?.accessibilityPreferences?.soundEnabled !== false;
+
+  const speakIfEnabled = useCallback(
+    (text: string) => {
+      if (soundEnabled) {
+        speakText(text);
+      }
+    },
+    [soundEnabled]
+  );
+
   const handleReadNextDose = useCallback(() => {
     if (!nextDose) {
       const msg = allDosesTaken
@@ -872,18 +886,32 @@ export function TodayView() {
         : 'You have no medicines scheduled for today.';
       setVoiceFeedback(msg);
       setLiveMessage(msg);
+      speakIfEnabled(msg);
       return;
     }
     const msg = `Next medicine: ${nextDose.medicationName} ${nextDose.dosage}. ${nextDose.instructions || ''}`.trim();
     setVoiceFeedback(msg);
     setLiveMessage(msg);
-    if (userProfile?.accessibilityPreferences?.soundEnabled !== false) {
-      speakReminder(nextDose.medicationName, nextDose.dosage);
-    }
-  }, [nextDose, allDosesTaken, userProfile?.accessibilityPreferences?.soundEnabled]);
+    speakIfEnabled(msg);
+  }, [nextDose, allDosesTaken, speakIfEnabled]);
 
   const handleVoiceCommandIntent = useCallback(
     (transcript: string, intent: VoiceCommandIntent) => {
+      if (intent === 'stop_alarm') {
+        if (activeAlarmDose) {
+          stopActiveAlarm();
+          const msg = 'Alarm stopped.';
+          setVoiceFeedback(msg);
+          setLiveMessage(msg);
+          speakIfEnabled(msg);
+        } else {
+          const msg = 'No alarm is currently ringing.';
+          setVoiceFeedback(msg);
+          setLiveMessage(msg);
+          speakIfEnabled(msg);
+        }
+        return;
+      }
       if (intent === 'read_next') {
         handleReadNextDose();
         return;
@@ -897,14 +925,34 @@ export function TodayView() {
               .join(', ')}.`;
         setVoiceFeedback(summary);
         setLiveMessage(summary);
+        speakIfEnabled(summary);
         return;
       }
       if (intent === 'call_caregiver') {
-        setIsHelpModalOpen(true);
-        setVoiceFeedback('Opened Help and Caregiver contact options.');
+        openHelpModal();
+        const msg = 'Opened Help and Caregiver contact options.';
+        setVoiceFeedback(msg);
+        setLiveMessage(msg);
+        speakIfEnabled(msg);
         return;
       }
-      if ((intent === 'mark_taken' || intent === 'snooze') && nextDose) {
+      if (intent === 'mark_taken' || intent === 'snooze') {
+        if (!nextDose) {
+          const msg = allDosesTaken
+            ? 'All of today’s medicines are already marked taken.'
+            : 'You have no upcoming medicines scheduled for today.';
+          setVoiceFeedback(msg);
+          setLiveMessage(msg);
+          speakIfEnabled(msg);
+          return;
+        }
+        if (intent === 'snooze' && (nextDose.snoozeCount ?? 0) >= 1) {
+          const msg = `${nextDose.medicationName} was already snoozed once. Please take it or ask a caregiver.`;
+          setVoiceFeedback(msg);
+          setLiveMessage(msg);
+          speakIfEnabled(msg);
+          return;
+        }
         setPendingVoiceConfirm({
           action: intent,
           doseId: nextDose.id,
@@ -917,33 +965,56 @@ export function TodayView() {
             : `You are snoozing ${nextDose.medicationName} (${nextDose.dosage}) for 10 minutes. Please confirm.`;
         setVoiceFeedback(promptMsg);
         setLiveMessage(promptMsg);
+        speakIfEnabled(promptMsg);
         return;
       }
-      const fallback = `Heard "${transcript}". Try saying "What medicine is next?" or "Mark as taken".`;
+      const fallback = `Heard "${transcript}". Try saying "What medicine is next?", "What are my medicines today?", "Mark as taken", "Snooze", or "Call caregiver".`;
       setVoiceFeedback(fallback);
       setLiveMessage(fallback);
+      speakIfEnabled(fallback);
     },
-    [doses, nextDose, handleReadNextDose]
+    [doses, nextDose, allDosesTaken, activeAlarmDose, stopActiveAlarm, handleReadNextDose, speakIfEnabled]
   );
 
   const handleVoiceAssistClick = () => {
+    if (isListeningVoice) {
+      stopVoiceListeningRef.current?.();
+      stopVoiceListeningRef.current = null;
+      setIsListeningVoice(false);
+      const msg = 'Voice listening stopped.';
+      setVoiceFeedback(msg);
+      setLiveMessage(msg);
+      return;
+    }
     if (!isSpeechRecognitionSupported()) {
-      handleReadNextDose();
+      const nextSummary = nextDose
+        ? `Next medicine: ${nextDose.medicationName} ${nextDose.dosage}.`
+        : allDosesTaken
+          ? 'All of today’s medicines are already marked taken.'
+          : 'No medicines scheduled for today.';
+      const msg = `Voice commands are not supported in this browser. ${nextSummary}`;
+      setVoiceFeedback(msg);
+      setLiveMessage(msg);
+      speakIfEnabled(nextSummary);
       return;
     }
     setIsListeningVoice(true);
-    setVoiceFeedback('Listening… try "What medicine is next?" or "Mark as taken".');
-    listenForVoiceCommand({
+    setVoiceFeedback('Listening… try "What medicine is next?", "Mark as taken", or "Snooze".');
+    stopVoiceListeningRef.current = listenForVoiceCommand({
       onTranscript: (transcript, intent) => {
+        stopVoiceListeningRef.current = null;
         setIsListeningVoice(false);
         handleVoiceCommandIntent(transcript, intent);
       },
       onError: (msg) => {
+        stopVoiceListeningRef.current = null;
         setIsListeningVoice(false);
         setVoiceFeedback(msg);
-        handleReadNextDose();
+        setLiveMessage(msg);
+        speakIfEnabled(msg);
       },
       onEnd: () => {
+        stopVoiceListeningRef.current = null;
         setIsListeningVoice(false);
       },
     });
@@ -990,11 +1061,15 @@ export function TodayView() {
           <button
             type="button"
             onClick={handleVoiceAssistClick}
-            disabled={isListeningVoice}
-            className="min-h-touch min-w-touch min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-btn border border-slate-300 bg-surface text-ink-primary text-xs sm:text-sm font-semibold hover:bg-slate-50 focus:outline-none focus:ring-[3px] focus:ring-focus transition-colors"
+            aria-pressed={isListeningVoice}
+            className={`min-h-touch min-w-touch min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-btn border text-xs sm:text-sm font-semibold focus:outline-none focus:ring-[3px] focus:ring-focus transition-colors ${
+              isListeningVoice
+                ? 'border-brand-teal bg-teal-50 text-brand-teal-dark'
+                : 'border-slate-300 bg-surface text-ink-primary hover:bg-slate-50'
+            }`}
           >
             <Mic className="w-4 h-4 text-brand-teal" aria-hidden="true" />
-            <span>{isListeningVoice ? 'Listening…' : 'Voice Assist'}</span>
+            <span>{isListeningVoice ? 'Stop Listening' : 'Voice Assist'}</span>
           </button>
 
           <button
@@ -1057,6 +1132,7 @@ export function TodayView() {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
+                autoFocus
                 onClick={() => {
                   const pending = pendingVoiceConfirm;
                   setPendingVoiceConfirm(null);

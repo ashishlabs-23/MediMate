@@ -9,6 +9,8 @@ describe('Phase 7: parseVoiceCommand', () => {
     expect(parseVoiceCommand('Mark my morning tablet as taken')).toBe('mark_taken');
     expect(parseVoiceCommand('Snooze this reminder')).toBe('snooze');
     expect(parseVoiceCommand('Call my caregiver')).toBe('call_caregiver');
+    expect(parseVoiceCommand('Stop alarm')).toBe('stop_alarm');
+    expect(parseVoiceCommand('Silence')).toBe('stop_alarm');
     expect(parseVoiceCommand('hello world')).toBe('unknown');
   });
 });

@@ -174,10 +174,10 @@ export function playDueAlertTone(): void {
 }
 
 /**
- * Speaks a clear verbal reminder using the Web Speech Synthesis API.
+ * Speaks arbitrary text using the Web Speech Synthesis API.
  * Safe no-op if speechSynthesis is unavailable or speaking is disabled.
  */
-export function speakReminder(medicationName: string, dosage?: string): void {
+export function speakText(text: string): void {
   try {
     if (
       typeof window === 'undefined' ||
@@ -186,14 +186,10 @@ export function speakReminder(medicationName: string, dosage?: string): void {
     ) {
       return;
     }
-    const cleanName = medicationName.trim();
-    if (!cleanName) return;
+    const cleanText = text.trim();
+    if (!cleanText) return;
 
-    const text = dosage
-      ? `It is time to take your ${cleanName}, ${dosage}.`
-      : `It is time to take your ${cleanName}.`;
-
-    const utterance = new window.SpeechSynthesisUtterance(text);
+    const utterance = new window.SpeechSynthesisUtterance(cleanText);
     utterance.rate = 0.9; // Clear, calm cadence for elderly listeners
     utterance.pitch = 1.0;
     utterance.volume = 1.0;
@@ -202,6 +198,20 @@ export function speakReminder(medicationName: string, dosage?: string): void {
   } catch {
     // Ignore speech synthesis errors in restricted/headless environments
   }
+}
+
+/**
+ * Speaks a clear verbal reminder using the Web Speech Synthesis API.
+ * Safe no-op if speechSynthesis is unavailable or speaking is disabled.
+ */
+export function speakReminder(medicationName: string, dosage?: string): void {
+  const cleanName = medicationName.trim();
+  if (!cleanName) return;
+
+  const text = dosage
+    ? `It is time to take your ${cleanName}, ${dosage}.`
+    : `It is time to take your ${cleanName}.`;
+  speakText(text);
 }
 
 /**

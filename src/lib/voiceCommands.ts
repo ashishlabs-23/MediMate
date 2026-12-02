@@ -9,12 +9,20 @@ export type VoiceCommandIntent =
   | 'mark_taken'
   | 'snooze'
   | 'call_caregiver'
+  | 'stop_alarm'
   | 'unknown';
 
 export function parseVoiceCommand(rawTranscript: string): VoiceCommandIntent {
   const text = rawTranscript.trim().toLowerCase();
   if (!text) return 'unknown';
 
+  if (
+    text.includes('stop alarm') ||
+    text.includes('stop ringing') ||
+    text.includes('silence')
+  ) {
+    return 'stop_alarm';
+  }
   if (
     text.includes('mark') ||
     text.includes('took') ||
@@ -98,7 +106,26 @@ export function listenForVoiceCommand(callbacks: {
     const transcript = event.results?.[0]?.[0]?.transcript ?? '';
     callbacks.onTranscript(transcript, parseVoiceCommand(transcript));
   };
-  recognition.onerror = () => {
+  recognition.onerror = (event) => {
+    const code = event?.error ?? '';
+    if (code === 'not-allowed' || code === 'service-not-allowed') {
+      callbacks.onError(
+        'Microphone permission was denied. Please allow microphone access in your browser settings.'
+      );
+      return;
+    }
+    if (code === 'no-speech') {
+      callbacks.onError('No speech detected. Tap Voice Assist and speak clearly.');
+      return;
+    }
+    if (code === 'audio-capture') {
+      callbacks.onError('No microphone was found on this device.');
+      return;
+    }
+    if (code === 'network') {
+      callbacks.onError('Voice recognition needs an active internet connection.');
+      return;
+    }
     callbacks.onError('Could not hear a clear voice command. Please try again or tap a button.');
   };
   recognition.onend = () => {
