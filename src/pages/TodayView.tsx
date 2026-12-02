@@ -22,7 +22,6 @@ import { createMedication, subscribeToCareCircle, subscribeToDoseLogs, subscribe
 import { estimateRefillStatus } from '../lib/refillEstimator';
 import { todayInTimezone } from '../lib/timezone';
 import {
-  removeCareCircleMember,
   rotateCareInviteCode,
   updateCareCircleMemberPermissions,
   updateCareCirclePhone,
@@ -120,7 +119,6 @@ export function TodayView() {
   const [careCircle, setCareCircle] = useState<CareCircleDocument | null>(null);
   const [inviteLinkCopied, setInviteLinkCopied] = useState(false);
   const [isRotatingCode, setIsRotatingCode] = useState(false);
-  const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
   const [updatingPermissionsMemberId, setUpdatingPermissionsMemberId] = useState<string | null>(null);
   const [caregiverPhoneInput, setCaregiverPhoneInput] = useState('');
   const [isSavingPhone, setIsSavingPhone] = useState(false);
@@ -261,22 +259,6 @@ export function TodayView() {
       );
     } finally {
       setIsRotatingCode(false);
-    }
-  };
-
-  const handleRemoveCaregiver = async (memberUserId: string, memberName: string) => {
-    if (isDemoSession || !effectivePatientId || removingMemberId) return;
-    setCareCircleActionError(null);
-    setRemovingMemberId(memberUserId);
-    try {
-      await removeCareCircleMember(effectivePatientId, memberUserId);
-      setLiveMessage(`${memberName || 'Caregiver'} removed from your Care Circle.`);
-    } catch (err) {
-      setCareCircleActionError(
-        err instanceof Error ? err.message : 'Could not remove caregiver. Please try again.'
-      );
-    } finally {
-      setRemovingMemberId(null);
     }
   };
 
@@ -1342,7 +1324,7 @@ export function TodayView() {
               id="all-doses-heading"
               className="text-sm font-semibold text-ink-secondary uppercase tracking-wide mb-3"
             >
-              Other Medications Today
+              Remaining Today
             </h2>
             <div className="flex flex-col gap-2">
               {(nextDose ? doses.filter((d) => d.id !== nextDose.id) : doses).map((dose) => (
@@ -1355,8 +1337,8 @@ export function TodayView() {
             </div>
           </section>
         )}
-        {/* Dedicated "My Medicines" Collapsible Overview */}
-        {myMedications.length > 0 && (
+        {/* Dedicated "My Medicines" Collapsible Overview — shown for Dual users managing both own and patient meds */}
+        {userProfile?.role === 'dual' && myMedications.length > 0 && (
           <section aria-labelledby="my-medicines-heading" className="mt-6">
             <button
               type="button"
@@ -1568,8 +1550,6 @@ export function TodayView() {
               {careCircle?.members && careCircle.members.length > 0 ? (
                 <ul className="space-y-2 max-h-60 overflow-y-auto">
                   {careCircle.members.map((member) => {
-                    const isRemoving = removingMemberId === member.userId;
-                    const isUpdatingPermissions = updatingPermissionsMemberId === member.userId;
                     const memberPermissions = member.permissions ?? [];
                     return (
                       <li
@@ -1585,15 +1565,6 @@ export function TodayView() {
                               <p className="text-xs text-ink-muted truncate">{member.email}</p>
                             )}
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => void handleRemoveCaregiver(member.userId, member.displayName)}
-                            disabled={isDemoSession || removingMemberId !== null || isUpdatingPermissions}
-                            aria-label={`Remove ${member.displayName || 'caregiver'} from Care Circle`}
-                            className="min-h-[44px] px-3 py-2 rounded-btn border border-red-200 bg-white text-red-700 text-xs font-semibold hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shrink-0"
-                          >
-                            {isRemoving ? 'Removing…' : 'Remove'}
-                          </button>
                         </div>
                         <div
                           role="group"
@@ -1609,8 +1580,7 @@ export function TodayView() {
                                 aria-pressed={isEnabled}
                                 disabled={
                                   isDemoSession ||
-                                  updatingPermissionsMemberId !== null ||
-                                  removingMemberId !== null
+                                  updatingPermissionsMemberId !== null
                                 }
                                 onClick={() =>
                                   void handleToggleCaregiverPermission(

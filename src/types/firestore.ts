@@ -18,7 +18,16 @@ export interface AccessibilityPreferences {
   soundEnabled: boolean;
 }
 
-export type PillShape = 'round' | 'capsule' | 'oval' | 'square';
+export type PillShape =
+  | 'round'
+  | 'capsule'
+  | 'oval'
+  | 'square'
+  | 'drops'
+  | 'syrup'
+  | 'inhaler'
+  | 'injection'
+  | 'cream';
 
 export type UserRole = 'elderly' | 'caregiver' | 'dual';
 

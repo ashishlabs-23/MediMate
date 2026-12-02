@@ -60,6 +60,11 @@ const SHAPE_OPTIONS: ShapeOption[] = [
   { value: 'capsule', label: 'Capsule' },
   { value: 'oval', label: 'Oval' },
   { value: 'square', label: 'Square' },
+  { value: 'drops', label: 'Eye / Ear Drops' },
+  { value: 'syrup', label: 'Syrup / Liquid' },
+  { value: 'inhaler', label: 'Inhaler' },
+  { value: 'injection', label: 'Injection' },
+  { value: 'cream', label: 'Cream / Ointment' },
 ];
 
 const WEEKDAY_OPTIONS: WeekdayOption[] = [
@@ -502,12 +507,12 @@ export function AddMedicationModal({
             )}
           </fieldset>
 
-          {/* Pill Shape */}
+          {/* Medicine Form & Shape */}
           <fieldset>
             <legend className="text-sm font-semibold text-ink-primary mb-2">
-              Pill Shape
+              Medicine Form &amp; Shape
             </legend>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               {SHAPE_OPTIONS.map((opt) => {
                 const selected = shape === opt.value;
                 return (
