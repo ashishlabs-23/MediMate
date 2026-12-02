@@ -11,6 +11,7 @@ export type VoiceCommandIntent =
   | 'snooze'
   | 'call_caregiver'
   | 'stop_alarm'
+  | 'stop_speaking'
   | 'confirm_yes'
   | 'confirm_no'
   | 'unknown';
@@ -56,6 +57,16 @@ export function parseVoiceCommand(
     text.includes('turn off alarm')
   ) {
     return 'stop_alarm';
+  }
+  if (
+    text === 'stop' ||
+    text.includes('stop speaking') ||
+    text.includes('stop talking') ||
+    text.includes('be quiet') ||
+    text === 'quiet' ||
+    text === 'mute'
+  ) {
+    return 'stop_speaking';
   }
   if (
     text.includes('mark') ||

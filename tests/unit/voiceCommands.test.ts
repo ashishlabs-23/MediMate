@@ -11,6 +11,8 @@ describe('Phase 7: parseVoiceCommand', () => {
     expect(parseVoiceCommand('Call my caregiver')).toBe('call_caregiver');
     expect(parseVoiceCommand('Stop alarm')).toBe('stop_alarm');
     expect(parseVoiceCommand('Silence')).toBe('stop_alarm');
+    expect(parseVoiceCommand('Stop')).toBe('stop_speaking');
+    expect(parseVoiceCommand('Stop speaking')).toBe('stop_speaking');
     expect(parseVoiceCommand('Yes please', { awaitingConfirmation: true })).toBe('confirm_yes');
     expect(parseVoiceCommand('No cancel', { awaitingConfirmation: true })).toBe('confirm_no');
     expect(parseVoiceCommand('Which medicine is due?')).toBe('read_next');

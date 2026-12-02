@@ -209,6 +209,19 @@ export function speakText(text: string): void {
 }
 
 /**
+ * Immediately stops any active Web Speech Synthesis utterance.
+ */
+export function stopSpeaking(): void {
+  try {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  } catch {
+    // Ignore speech synthesis errors
+  }
+}
+
+/**
  * Speaks a clear verbal reminder using the Web Speech Synthesis API.
  * Safe no-op if speechSynthesis is unavailable or speaking is disabled.
  */

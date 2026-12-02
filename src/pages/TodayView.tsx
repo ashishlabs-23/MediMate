@@ -41,7 +41,7 @@ import {
   saveDemoMedication,
   updateDemoDoseLog,
 } from '../lib/demoStore';
-import { playConfirmationChime, speakText, startRepeatingAlarm } from '../lib/sound';
+import { playConfirmationChime, speakText, startRepeatingAlarm, stopSpeaking } from '../lib/sound';
 import {
   isSpeechRecognitionSupported,
   listenForVoiceCommand,
@@ -152,6 +152,7 @@ export function TodayView() {
       stopAlarmRef.current = null;
       stopVoiceListeningRef.current?.();
       stopVoiceListeningRef.current = null;
+      stopSpeaking();
     };
   }, []);
   const [careCircleActionError, setCareCircleActionError] = useState<string | null>(null);
@@ -903,7 +904,18 @@ export function TodayView() {
         speakIfEnabled(msg);
         return;
       }
+      if (intent === 'stop_speaking') {
+        stopSpeaking();
+        if (activeAlarmDose) {
+          stopActiveAlarm();
+        }
+        const msg = 'Stopped speaking.';
+        setVoiceFeedback(msg);
+        setLiveMessage(msg);
+        return;
+      }
       if (intent === 'stop_alarm') {
+        stopSpeaking();
         if (activeAlarmDose) {
           stopActiveAlarm();
           const msg = 'Alarm stopped.';
@@ -1015,6 +1027,7 @@ export function TodayView() {
   );
 
   const handleVoiceAssistClick = () => {
+    stopSpeaking();
     if (isListeningVoice) {
       stopVoiceListeningRef.current?.();
       stopVoiceListeningRef.current = null;
@@ -1164,7 +1177,10 @@ export function TodayView() {
               <p className="leading-snug pt-1">{voiceFeedback}</p>
               <button
                 type="button"
-                onClick={() => setVoiceFeedback(null)}
+                onClick={() => {
+                  stopSpeaking();
+                  setVoiceFeedback(null);
+                }}
                 aria-label="Dismiss voice message"
                 className="min-h-[44px] min-w-[44px] -mr-1.5 -mt-1 inline-flex items-center justify-center rounded-btn text-ink-secondary hover:bg-teal-100 focus:outline-none focus:ring-2 focus:ring-focus shrink-0"
               >
@@ -1172,6 +1188,16 @@ export function TodayView() {
               </button>
             </div>
             <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  stopSpeaking();
+                  setVoiceFeedback('Stopped speaking.');
+                }}
+                className="min-h-[36px] px-3 py-1 rounded-btn bg-white border border-red-200 text-xs font-semibold text-red-700 hover:bg-red-50"
+              >
+                Stop Speaking
+              </button>
               <button
                 type="button"
                 onClick={handleReadNextDose}
