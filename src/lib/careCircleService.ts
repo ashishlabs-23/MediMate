@@ -366,3 +366,14 @@ export async function rotateCareInviteCode(
 
   return newCode;
 }
+
+export async function updateCareCirclePhone(
+  patientId: string,
+  caregiverPhone: string
+): Promise<void> {
+  const circleRef = doc(collection(db, 'care_circles'), patientId);
+  await updateDoc(circleRef, {
+    caregiverPhone: caregiverPhone.trim(),
+    updatedAt: serverTimestamp(),
+  });
+}

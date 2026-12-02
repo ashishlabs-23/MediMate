@@ -69,6 +69,7 @@ export interface CareCircleDocument {
   patientId: string;
   patientName: string;
   patientPhone?: string;
+  caregiverPhone?: string;
   caregiverIds: string[];
   members: CareCircleMember[];
   inviteCode?: string;

@@ -25,6 +25,7 @@ import {
   removeCareCircleMember,
   rotateCareInviteCode,
   updateCareCircleMemberPermissions,
+  updateCareCirclePhone,
 } from '../lib/careCircleService';
 import {
   enqueueOfflineAction,
@@ -121,6 +122,9 @@ export function TodayView() {
   const [isRotatingCode, setIsRotatingCode] = useState(false);
   const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
   const [updatingPermissionsMemberId, setUpdatingPermissionsMemberId] = useState<string | null>(null);
+  const [caregiverPhoneInput, setCaregiverPhoneInput] = useState('');
+  const [isSavingPhone, setIsSavingPhone] = useState(false);
+  const [phoneSaveStatus, setPhoneSaveStatus] = useState<string | null>(null);
   const [isListeningVoice, setIsListeningVoice] = useState(false);
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
   const [pendingVoiceConfirm, setPendingVoiceConfirm] = useState<{
@@ -1111,9 +1115,43 @@ export function TodayView() {
           <div
             role="status"
             aria-live="polite"
-            className="mb-4 rounded-btn border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-sm text-ink-primary"
+            data-testid="voice-feedback-banner"
+            className="mb-4 rounded-card border border-teal-200 bg-teal-50 px-3.5 py-3 text-sm text-ink-primary space-y-2.5"
           >
-            {voiceFeedback}
+            <div className="flex items-start justify-between gap-2">
+              <p className="leading-snug pt-1">{voiceFeedback}</p>
+              <button
+                type="button"
+                onClick={() => setVoiceFeedback(null)}
+                aria-label="Dismiss voice message"
+                className="min-h-[44px] min-w-[44px] -mr-1.5 -mt-1 inline-flex items-center justify-center rounded-btn text-ink-secondary hover:bg-teal-100 focus:outline-none focus:ring-2 focus:ring-focus shrink-0"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleReadNextDose}
+                className="min-h-[36px] px-3 py-1 rounded-btn bg-white border border-teal-300 text-xs font-semibold text-ink-primary hover:bg-teal-100/60"
+              >
+                Read Next
+              </button>
+              <button
+                type="button"
+                onClick={() => handleVoiceCommandIntent('today', 'list_today')}
+                className="min-h-[36px] px-3 py-1 rounded-btn bg-white border border-teal-300 text-xs font-semibold text-ink-primary hover:bg-teal-100/60"
+              >
+                Today&apos;s Medicines
+              </button>
+              <button
+                type="button"
+                onClick={() => handleVoiceCommandIntent('help', 'call_caregiver')}
+                className="min-h-[36px] px-3 py-1 rounded-btn bg-white border border-teal-300 text-xs font-semibold text-ink-primary hover:bg-teal-100/60"
+              >
+                Call Caregiver
+              </button>
+            </div>
           </div>
         )}
 
@@ -1603,6 +1641,53 @@ export function TodayView() {
               )}
             </div>
 
+            {/* Caregiver Emergency Phone for Help Calls */}
+            <div className="pt-3 border-t border-slate-200 space-y-2">
+              <label
+                htmlFor="patient-caregiver-phone"
+                className="block text-xs font-semibold uppercase tracking-wider text-ink-secondary"
+              >
+                Caregiver Phone (for Help calls)
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="patient-caregiver-phone"
+                  type="tel"
+                  value={caregiverPhoneInput}
+                  onChange={(e) => {
+                    setCaregiverPhoneInput(e.target.value);
+                    setPhoneSaveStatus(null);
+                  }}
+                  placeholder={careCircle?.caregiverPhone || '+91 98765 43210'}
+                  disabled={isDemoSession || isSavingPhone}
+                  className="flex-1 min-h-[44px] px-3 py-2 rounded-btn border border-slate-300 bg-surface text-sm text-ink-primary focus:outline-none focus:ring-2 focus:ring-focus"
+                />
+                <button
+                  type="button"
+                  disabled={isDemoSession || isSavingPhone || !patientId}
+                  onClick={async () => {
+                    if (!patientId) return;
+                    setIsSavingPhone(true);
+                    setPhoneSaveStatus(null);
+                    try {
+                      await updateCareCirclePhone(patientId, caregiverPhoneInput);
+                      setPhoneSaveStatus('Saved.');
+                    } catch {
+                      setPhoneSaveStatus('Could not save phone number.');
+                    } finally {
+                      setIsSavingPhone(false);
+                    }
+                  }}
+                  className="min-h-[44px] px-4 py-2 rounded-btn bg-brand-teal text-white text-sm font-semibold hover:bg-brand-teal-dark disabled:opacity-50"
+                >
+                  {isSavingPhone ? 'Saving…' : 'Save'}
+                </button>
+              </div>
+              {phoneSaveStatus && (
+                <p className="text-xs text-ink-secondary">{phoneSaveStatus}</p>
+              )}
+            </div>
+
             <div className="pt-3 border-t border-slate-200 flex justify-end">
               <button
                 type="button"
@@ -1677,14 +1762,30 @@ export function TodayView() {
               Tap the large green <strong>Taken</strong> button after taking your medicine, or tap <strong>Remind Me in 10 min</strong> if you need more time.
             </p>
 
-            {careCircle?.patientPhone && (
+            {(careCircle?.caregiverPhone || careCircle?.patientPhone) ? (
               <a
-                href={`tel:${careCircle.patientPhone}`}
+                href={`tel:${careCircle.caregiverPhone || careCircle.patientPhone}`}
                 className="min-h-touch min-w-touch min-h-[44px] w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-btn bg-brand-teal text-white text-sm font-bold hover:bg-brand-teal-dark"
               >
                 <Phone className="w-4 h-4" aria-hidden="true" />
                 <span>Call Caregiver ({careCircle.members?.[0]?.displayName || 'Family'})</span>
               </a>
+            ) : (
+              <div className="rounded-btn border border-slate-200 bg-slate-50 p-3 space-y-2">
+                <p className="text-xs text-ink-secondary">
+                  No caregiver phone number saved yet. Add one so you can call them in one tap.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsHelpModalOpen(false);
+                    openShareModal();
+                  }}
+                  className="min-h-[44px] w-full px-3 py-2 rounded-btn bg-brand-teal text-white text-xs font-bold hover:bg-brand-teal-dark"
+                >
+                  Add Caregiver Phone Number
+                </button>
+              </div>
             )}
 
             <button

@@ -30,6 +30,7 @@ import {
 import {
   redeemCareInviteCode,
   subscribeToCareCirclesForCaregiver,
+  updateCareCirclePhone,
 } from '../lib/careCircleService';
 import { estimateRefillStatus } from '../lib/refillEstimator';
 import { formatTimestampInTimezone, todayInTimezone, weekdayInTimezone } from '../lib/timezone';
@@ -129,6 +130,9 @@ export function CaregiverDashboard() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingMed, setEditingMed] = useState<MedicationDocument | null>(null);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [caregiverPhoneInput, setCaregiverPhoneInput] = useState('');
+  const [isSavingPhone, setIsSavingPhone] = useState(false);
+  const [phoneSaveMsg, setPhoneSaveMsg] = useState<string | null>(null);
   const [pendingResolution, setPendingResolution] = useState<{
     dose: DoseLogDocument;
     action: 'taken' | 'missed';
@@ -1432,6 +1436,53 @@ export function CaregiverDashboard() {
                     Patient
                   </span>
                 </div>
+              </div>
+
+              {/* Caregiver Phone Number for Patient's "Need Help?" Call Button */}
+              <div className="mt-4 pt-3 border-t border-slate-100 space-y-2">
+                <label
+                  htmlFor="caregiver-help-phone"
+                  className="block text-xs font-semibold uppercase tracking-wider text-ink-secondary"
+                >
+                  Caregiver Help Phone
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="caregiver-help-phone"
+                    type="tel"
+                    value={caregiverPhoneInput}
+                    onChange={(e) => {
+                      setCaregiverPhoneInput(e.target.value);
+                      setPhoneSaveMsg(null);
+                    }}
+                    placeholder={careCircle?.caregiverPhone || '+91 98765 43210'}
+                    disabled={isDemoSession || isSavingPhone}
+                    className="flex-1 min-w-0 min-h-[44px] px-3 py-2 rounded-btn border border-slate-300 bg-surface text-sm text-ink-primary focus:outline-none focus:ring-2 focus:ring-focus"
+                  />
+                  <button
+                    type="button"
+                    disabled={isDemoSession || isSavingPhone || !patientId}
+                    onClick={async () => {
+                      if (!patientId) return;
+                      setIsSavingPhone(true);
+                      setPhoneSaveMsg(null);
+                      try {
+                        await updateCareCirclePhone(patientId, caregiverPhoneInput);
+                        setPhoneSaveMsg('Saved.');
+                      } catch {
+                        setPhoneSaveMsg('Failed to save.');
+                      } finally {
+                        setIsSavingPhone(false);
+                      }
+                    }}
+                    className="min-h-[44px] px-3.5 py-2 rounded-btn bg-brand-teal text-white text-xs font-semibold hover:bg-brand-teal-dark disabled:opacity-50 shrink-0"
+                  >
+                    {isSavingPhone ? 'Saving…' : 'Save'}
+                  </button>
+                </div>
+                {phoneSaveMsg && (
+                  <p className="text-xs text-ink-secondary">{phoneSaveMsg}</p>
+                )}
               </div>
 
               <div className="mt-4 pt-3 border-t border-slate-100">
