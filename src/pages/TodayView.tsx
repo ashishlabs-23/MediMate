@@ -883,6 +883,25 @@ export function TodayView() {
 
   const handleVoiceCommandIntent = useCallback(
     (transcript: string, intent: VoiceCommandIntent) => {
+      if (pendingVoiceConfirm && intent === 'confirm_yes') {
+        const pending = pendingVoiceConfirm;
+        setPendingVoiceConfirm(null);
+        setVoiceFeedback(null);
+        if (pending.action === 'mark_taken') {
+          void handleTaken(pending.doseId);
+        } else {
+          void handleSnooze(pending.doseId);
+        }
+        return;
+      }
+      if (pendingVoiceConfirm && intent === 'confirm_no') {
+        setPendingVoiceConfirm(null);
+        const msg = 'Voice action cancelled.';
+        setVoiceFeedback(msg);
+        setLiveMessage(msg);
+        speakIfEnabled(msg);
+        return;
+      }
       if (intent === 'stop_alarm') {
         if (activeAlarmDose) {
           stopActiveAlarm();
@@ -959,7 +978,7 @@ export function TodayView() {
       setLiveMessage(fallback);
       speakIfEnabled(fallback);
     },
-    [doses, nextDose, allDosesTaken, activeAlarmDose, stopActiveAlarm, handleReadNextDose, speakIfEnabled]
+    [doses, nextDose, allDosesTaken, activeAlarmDose, pendingVoiceConfirm, handleTaken, handleSnooze, stopActiveAlarm, handleReadNextDose, speakIfEnabled]
   );
 
   const handleVoiceAssistClick = () => {
@@ -985,8 +1004,16 @@ export function TodayView() {
       return;
     }
     setIsListeningVoice(true);
-    setVoiceFeedback('Listening… try "What medicine is next?", "Mark as taken", or "Snooze".');
+    setVoiceFeedback(
+      pendingVoiceConfirm
+        ? 'Listening… say "Yes" to confirm or "No" to cancel.'
+        : 'Listening… try "What medicine is next?", "Mark as taken", or "Snooze".'
+    );
     stopVoiceListeningRef.current = listenForVoiceCommand({
+      awaitingConfirmation: Boolean(pendingVoiceConfirm),
+      onInterim: (interim) => {
+        setVoiceFeedback(`Hearing: "${interim}"`);
+      },
       onTranscript: (transcript, intent) => {
         stopVoiceListeningRef.current = null;
         setIsListeningVoice(false);

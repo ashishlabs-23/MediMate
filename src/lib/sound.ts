@@ -190,6 +190,14 @@ export function speakText(text: string): void {
     if (!cleanText) return;
 
     const utterance = new window.SpeechSynthesisUtterance(cleanText);
+    const voices = window.speechSynthesis.getVoices?.() ?? [];
+    const preferredVoice =
+      voices.find((v) => v.lang?.toLowerCase().startsWith('en-in')) ??
+      voices.find((v) => v.lang?.toLowerCase().startsWith('en') && v.localService) ??
+      voices.find((v) => v.lang?.toLowerCase().startsWith('en'));
+    if (preferredVoice) {
+      utterance.voice = preferredVoice;
+    }
     utterance.rate = 0.9; // Clear, calm cadence for elderly listeners
     utterance.pitch = 1.0;
     utterance.volume = 1.0;

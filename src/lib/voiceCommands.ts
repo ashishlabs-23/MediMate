@@ -1,5 +1,5 @@
 /**
- * voiceCommands — Lightweight browser speech recognition & intent parser
+ * voiceCommands — Browser speech recognition & intent parser
  * for Senior Mode voice-assisted medication actions.
  */
 
@@ -10,16 +10,33 @@ export type VoiceCommandIntent =
   | 'snooze'
   | 'call_caregiver'
   | 'stop_alarm'
+  | 'confirm_yes'
+  | 'confirm_no'
   | 'unknown';
 
-export function parseVoiceCommand(rawTranscript: string): VoiceCommandIntent {
+export function parseVoiceCommand(
+  rawTranscript: string,
+  options?: { awaitingConfirmation?: boolean }
+): VoiceCommandIntent {
   const text = rawTranscript.trim().toLowerCase();
   if (!text) return 'unknown';
+
+  if (options?.awaitingConfirmation) {
+    if (
+      /\b(yes|yeah|yep|confirm|ok|okay|sure|correct|do it|go ahead)\b/.test(text)
+    ) {
+      return 'confirm_yes';
+    }
+    if (/\b(no|nope|cancel|stop|wait|never mind|wrong|dont|don't)\b/.test(text)) {
+      return 'confirm_no';
+    }
+  }
 
   if (
     text.includes('stop alarm') ||
     text.includes('stop ringing') ||
-    text.includes('silence')
+    text.includes('silence') ||
+    text.includes('turn off alarm')
   ) {
     return 'stop_alarm';
   }
@@ -27,24 +44,47 @@ export function parseVoiceCommand(rawTranscript: string): VoiceCommandIntent {
     text.includes('mark') ||
     text.includes('took') ||
     text.includes('taken') ||
+    text.includes('had my') ||
+    text.includes('finished') ||
     text.includes('confirm')
   ) {
     return 'mark_taken';
   }
-  if (text.includes('snooze') || text.includes('later') || text.includes('remind me')) {
+  if (
+    text.includes('snooze') ||
+    text.includes('later') ||
+    text.includes('remind me') ||
+    text.includes('delay') ||
+    text.includes('not now')
+  ) {
     return 'snooze';
   }
-  if (text.includes('call') || text.includes('caregiver') || text.includes('help')) {
+  if (
+    text.includes('call') ||
+    text.includes('caregiver') ||
+    text.includes('help') ||
+    text.includes('family') ||
+    text.includes('emergency')
+  ) {
     return 'call_caregiver';
   }
-  if (text.includes('today') || text.includes('schedule') || text.includes('all medicine')) {
+  if (
+    text.includes('today') ||
+    text.includes('schedule') ||
+    text.includes('all medicine') ||
+    text.includes('remaining') ||
+    text.includes('list')
+  ) {
     return 'list_today';
   }
   if (
     text.includes('what') ||
     text.includes('next') ||
     text.includes('repeat') ||
-    text.includes('instruction')
+    text.includes('instruction') ||
+    text.includes('which medicine') ||
+    text.includes('dosage') ||
+    text.includes('due')
   ) {
     return 'read_next';
   }
@@ -56,6 +96,7 @@ interface SpeechRecognitionAlternativeLike {
 }
 interface SpeechRecognitionResultLike {
   0: SpeechRecognitionAlternativeLike;
+  isFinal?: boolean;
 }
 interface SpeechRecognitionEventLike {
   results: ArrayLike<SpeechRecognitionResultLike>;
@@ -64,6 +105,7 @@ interface SpeechRecognitionLike {
   lang: string;
   interimResults: boolean;
   maxAlternatives: number;
+  continuous?: boolean;
   onresult: ((event: SpeechRecognitionEventLike) => void) | null;
   onerror: ((event: { error?: string }) => void) | null;
   onend: (() => void) | null;
@@ -87,6 +129,8 @@ export function isSpeechRecognitionSupported(): boolean {
 }
 
 export function listenForVoiceCommand(callbacks: {
+  awaitingConfirmation?: boolean;
+  onInterim?: (transcript: string) => void;
   onTranscript: (transcript: string, intent: VoiceCommandIntent) => void;
   onError: (message: string) => void;
   onEnd?: () => void;
@@ -98,16 +142,44 @@ export function listenForVoiceCommand(callbacks: {
   }
 
   const recognition = new Ctor();
-  recognition.lang = 'en-US';
-  recognition.interimResults = false;
+  const browserLang =
+    typeof navigator !== 'undefined' && navigator.language
+      ? navigator.language
+      : 'en-IN';
+  recognition.lang = browserLang.startsWith('en') ? browserLang : 'en-IN';
+  recognition.interimResults = true;
   recognition.maxAlternatives = 1;
+  recognition.continuous = false;
+
+  let settled = false;
+  let manuallyStopped = false;
 
   recognition.onresult = (event) => {
-    const transcript = event.results?.[0]?.[0]?.transcript ?? '';
-    callbacks.onTranscript(transcript, parseVoiceCommand(transcript));
+    const lastIdx = (event.results?.length ?? 1) - 1;
+    const result = event.results?.[lastIdx];
+    const transcript = result?.[0]?.transcript ?? '';
+    if (!transcript.trim()) return;
+
+    if (result?.isFinal === false) {
+      callbacks.onInterim?.(transcript);
+      return;
+    }
+
+    settled = true;
+    callbacks.onTranscript(
+      transcript,
+      parseVoiceCommand(transcript, {
+        awaitingConfirmation: Boolean(callbacks.awaitingConfirmation),
+      })
+    );
   };
+
   recognition.onerror = (event) => {
+    settled = true;
     const code = event?.error ?? '';
+    if (code === 'aborted' && manuallyStopped) {
+      return;
+    }
     if (code === 'not-allowed' || code === 'service-not-allowed') {
       callbacks.onError(
         'Microphone permission was denied. Please allow microphone access in your browser settings.'
@@ -115,7 +187,7 @@ export function listenForVoiceCommand(callbacks: {
       return;
     }
     if (code === 'no-speech') {
-      callbacks.onError('No speech detected. Tap Voice Assist and speak clearly.');
+      callbacks.onError('No speech detected. Tap Voice Assist and speak clearly, or tap a quick action below.');
       return;
     }
     if (code === 'audio-capture') {
@@ -126,15 +198,20 @@ export function listenForVoiceCommand(callbacks: {
       callbacks.onError('Voice recognition needs an active internet connection.');
       return;
     }
-    callbacks.onError('Could not hear a clear voice command. Please try again or tap a button.');
+    callbacks.onError('Could not hear a clear voice command. Please try again or tap a quick action below.');
   };
+
   recognition.onend = () => {
+    if (!settled && !manuallyStopped) {
+      callbacks.onError('No speech detected. Tap Voice Assist and speak clearly, or tap a quick action below.');
+    }
     callbacks.onEnd?.();
   };
 
   try {
     recognition.start();
     return () => {
+      manuallyStopped = true;
       try {
         recognition.stop();
       } catch {
