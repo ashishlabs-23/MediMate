@@ -300,4 +300,9 @@ MediMate/
 2. **Offline Queue Scope:** `offlineQueue.ts` queues patient dose confirmations/snoozes (`taken`, `snooze`) and caregiver medication edits/active toggles (`med_update`, `med_toggle_active`). Creating brand-new medications (`createMedication`) and redeeming/managing Care Circle invites require active connectivity.
 3. **Render Free-Tier Keep-Alive Dependency:** The scheduled backend relies on the 5-minute GitHub Actions workflow (`.github/workflows/render-keepalive.yml` hitting `/ping` and `/api/jobs/check-due-doses`) to prevent Render free-tier sleep; moving to an always-on instance removes this dependency.
 4. **Internal Role Naming & Schema:** The patient role is stored internally as `'elderly'` for backward compatibility, and Care Circle permissions are mirrored on both `/care_circles/{patientId}` and `/care_circles/{patientId}/members/{uid}`.
-5. **Deferred Clinical Scope:** Doctor interaction, clinical visit summaries, and doctor appointment reminders remain out of scope for the current release.
+5. **Voice Assist Limitations & Cons:**
+   - **Browser & Network Dependency:** Web Speech Recognition (`SpeechRecognition` / `webkitSpeechRecognition`) is unsupported in Firefox and some embedded WebViews, and Chrome/Android Chrome require an active internet connection for speech-to-text.
+   - **Short Silence Timeout on Mobile:** Mobile browsers often stop listening (`no-speech`) if an older adult pauses for a few seconds before speaking; MediMate mitigates this with clickable **"Try saying or tap"** prompt chips.
+   - **English-Only Rule-Based Parser:** Supports deterministic English commands (no regional languages like Hindi/Marathi or open-ended clinical Q&A) and requires tapping **Voice Assist** first (browsers disallow always-on wake-word listening).
+   - **Device TTS Differences:** `speechSynthesis` voice quality varies by OS, and playback stops if the phone screen is locked.
+6. **Deferred Clinical Scope:** Doctor interaction, clinical visit summaries, and doctor appointment reminders remain out of scope for the current release.

@@ -41,7 +41,7 @@ import {
   saveDemoMedication,
   updateDemoDoseLog,
 } from '../lib/demoStore';
-import { playConfirmationChime, speakText, startRepeatingAlarm, stopSpeaking } from '../lib/sound';
+import { playConfirmationChime, speakText, startRepeatingAlarm, stopSpeaking, subscribeSpeakingState } from '../lib/sound';
 import {
   isSpeechRecognitionSupported,
   listenForVoiceCommand,
@@ -125,6 +125,7 @@ export function TodayView() {
   const [isSavingPhone, setIsSavingPhone] = useState(false);
   const [phoneSaveStatus, setPhoneSaveStatus] = useState<string | null>(null);
   const [isListeningVoice, setIsListeningVoice] = useState(false);
+  const [isSpeakingVoice, setIsSpeakingVoice] = useState(false);
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
   const [pendingVoiceConfirm, setPendingVoiceConfirm] = useState<{
     action: 'mark_taken' | 'snooze';
@@ -147,7 +148,9 @@ export function TodayView() {
   }, []);
 
   useEffect(() => {
+    const unsubSpeaking = subscribeSpeakingState(setIsSpeakingVoice);
     return () => {
+      unsubSpeaking();
       stopAlarmRef.current?.();
       stopAlarmRef.current = null;
       stopVoiceListeningRef.current?.();
@@ -1111,59 +1114,113 @@ export function TodayView() {
           </div>
         </header>
 
-        {/* Phase 7: Senior Assist Bar (Voice Readout, Voice Command, & Quick Help) */}
+        {/* Phase 7: Senior Assist Card (Voice Readout, Voice Command, Quick Prompts & Help) */}
         <section
           data-testid="senior-assist-bar"
           aria-label="Voice and Help shortcuts"
-          className="mb-5 flex flex-wrap items-center gap-2"
+          className="mb-5 rounded-card border border-slate-200 bg-surface p-3.5 shadow-2xs space-y-3"
         >
-          <button
-            type="button"
-            onClick={handleVoiceAssistClick}
-            aria-pressed={isListeningVoice}
-            className={`min-h-touch min-w-touch min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-btn border text-xs sm:text-sm font-semibold focus:outline-none focus:ring-[3px] focus:ring-focus transition-colors ${
-              isListeningVoice
-                ? 'border-brand-teal bg-teal-50 text-brand-teal-dark'
-                : 'border-slate-300 bg-surface text-ink-primary hover:bg-slate-50'
-            }`}
-          >
-            <Mic className="w-4 h-4 text-brand-teal" aria-hidden="true" />
-            <span>{isListeningVoice ? 'Stop Listening' : 'Voice Assist'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleReadNextDose}
-            className="min-h-touch min-w-touch min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-btn border border-slate-300 bg-surface text-ink-primary text-xs sm:text-sm font-semibold hover:bg-slate-50 focus:outline-none focus:ring-[3px] focus:ring-focus transition-colors"
-          >
-            <Volume2 className="w-4 h-4 text-brand-teal" aria-hidden="true" />
-            <span>Read Next</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={openHelpModal}
-            className="min-h-touch min-w-touch min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-btn border border-slate-300 bg-surface text-ink-primary text-xs sm:text-sm font-semibold hover:bg-slate-50 focus:outline-none focus:ring-[3px] focus:ring-focus transition-colors"
-          >
-            <HelpCircle className="w-4 h-4 text-brand-teal" aria-hidden="true" />
-            <span>Help</span>
-          </button>
-
-          <span
-            data-testid="reminder-status-pill"
-            className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ${typeof window !== 'undefined' &&
-              'Notification' in window &&
-              window.Notification.permission === 'granted'
-              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-              : 'bg-slate-100 text-ink-secondary border border-slate-200'
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleVoiceAssistClick}
+              aria-pressed={isListeningVoice}
+              className={`min-h-touch min-w-touch min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-btn border text-sm font-bold focus:outline-none focus:ring-[3px] focus:ring-focus transition-colors ${
+                isListeningVoice
+                  ? 'border-brand-teal bg-teal-50 text-brand-teal-dark'
+                  : 'border-brand-teal bg-brand-teal text-white hover:bg-brand-teal-dark'
               }`}
-          >
-            {typeof window !== 'undefined' &&
-              'Notification' in window &&
-              window.Notification.permission === 'granted'
-              ? 'Push Reminders Active'
-              : 'Tab-Open Reminders Only'}
-          </span>
+            >
+              {isListeningVoice ? (
+                <span className="h-2.5 w-2.5 rounded-full bg-red-600 animate-pulse" aria-hidden="true" />
+              ) : (
+                <Mic className="w-4 h-4" aria-hidden="true" />
+              )}
+              <span>{isListeningVoice ? 'Stop Listening' : 'Voice Assist'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleReadNextDose}
+              className="min-h-touch min-w-touch min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-btn border border-slate-300 bg-surface text-ink-primary text-sm font-semibold hover:bg-slate-50 focus:outline-none focus:ring-[3px] focus:ring-focus transition-colors"
+            >
+              <Volume2 className="w-4 h-4 text-brand-teal" aria-hidden="true" />
+              <span>Read Next</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={openHelpModal}
+              className="min-h-touch min-w-touch min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-btn border border-slate-300 bg-surface text-ink-primary text-sm font-semibold hover:bg-slate-50 focus:outline-none focus:ring-[3px] focus:ring-focus transition-colors"
+            >
+              <HelpCircle className="w-4 h-4 text-brand-teal" aria-hidden="true" />
+              <span>Help</span>
+            </button>
+
+            {isSpeakingVoice && (
+              <button
+                type="button"
+                onClick={() => {
+                  stopSpeaking();
+                  setVoiceFeedback('Stopped speaking.');
+                }}
+                className="min-h-touch min-w-touch min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-btn border border-red-300 bg-red-50 text-red-800 text-sm font-bold hover:bg-red-100 focus:outline-none focus:ring-[3px] focus:ring-focus transition-colors"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+                <span>Stop Voice</span>
+              </button>
+            )}
+
+            <span
+              data-testid="reminder-status-pill"
+              className={`ml-auto inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ${typeof window !== 'undefined' &&
+                'Notification' in window &&
+                window.Notification.permission === 'granted'
+                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                : 'bg-slate-100 text-ink-secondary border border-slate-200'
+                }`}
+            >
+              {typeof window !== 'undefined' &&
+                'Notification' in window &&
+                window.Notification.permission === 'granted'
+                ? 'Push Reminders Active'
+                : 'Tab-Open Reminders Only'}
+            </span>
+          </div>
+
+          <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-semibold text-ink-secondary mr-1">
+              Try saying or tap:
+            </span>
+            <button
+              type="button"
+              onClick={handleReadNextDose}
+              className="min-h-[36px] px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
+            >
+              &ldquo;What&apos;s next?&rdquo;
+            </button>
+            <button
+              type="button"
+              onClick={() => handleVoiceCommandIntent('morning', 'list_period')}
+              className="min-h-[36px] px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
+            >
+              &ldquo;Morning dose&rdquo;
+            </button>
+            <button
+              type="button"
+              onClick={() => handleVoiceCommandIntent('evening', 'list_period')}
+              className="min-h-[36px] px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
+            >
+              &ldquo;Evening dose&rdquo;
+            </button>
+            <button
+              type="button"
+              onClick={() => handleVoiceCommandIntent('today medicines', 'list_today')}
+              className="min-h-[36px] px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
+            >
+              &ldquo;Today&apos;s schedule&rdquo;
+            </button>
+          </div>
         </section>
 
         {voiceFeedback && (
@@ -1171,10 +1228,22 @@ export function TodayView() {
             role="status"
             aria-live="polite"
             data-testid="voice-feedback-banner"
-            className="mb-4 rounded-card border border-teal-200 bg-teal-50 px-3.5 py-3 text-sm text-ink-primary space-y-2.5"
+            className="mb-4 rounded-card border border-teal-200 bg-teal-50 px-3.5 py-3 text-sm text-ink-primary flex items-start justify-between gap-2"
           >
-            <div className="flex items-start justify-between gap-2">
-              <p className="leading-snug pt-1">{voiceFeedback}</p>
+            <p className="leading-snug pt-1.5">{voiceFeedback}</p>
+            <div className="flex items-center gap-1 shrink-0">
+              {isSpeakingVoice && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopSpeaking();
+                    setVoiceFeedback('Stopped speaking.');
+                  }}
+                  className="min-h-[44px] px-3 py-1 rounded-btn bg-white border border-red-300 text-xs font-bold text-red-800 hover:bg-red-50"
+                >
+                  Stop Speaking
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -1182,42 +1251,9 @@ export function TodayView() {
                   setVoiceFeedback(null);
                 }}
                 aria-label="Dismiss voice message"
-                className="min-h-[44px] min-w-[44px] -mr-1.5 -mt-1 inline-flex items-center justify-center rounded-btn text-ink-secondary hover:bg-teal-100 focus:outline-none focus:ring-2 focus:ring-focus shrink-0"
+                className="min-h-[44px] min-w-[44px] -mr-1 inline-flex items-center justify-center rounded-btn text-ink-secondary hover:bg-teal-100 focus:outline-none focus:ring-2 focus:ring-focus shrink-0"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  stopSpeaking();
-                  setVoiceFeedback('Stopped speaking.');
-                }}
-                className="min-h-[36px] px-3 py-1 rounded-btn bg-white border border-red-200 text-xs font-semibold text-red-700 hover:bg-red-50"
-              >
-                Stop Speaking
-              </button>
-              <button
-                type="button"
-                onClick={handleReadNextDose}
-                className="min-h-[36px] px-3 py-1 rounded-btn bg-white border border-teal-300 text-xs font-semibold text-ink-primary hover:bg-teal-100/60"
-              >
-                Read Next
-              </button>
-              <button
-                type="button"
-                onClick={() => handleVoiceCommandIntent('today', 'list_today')}
-                className="min-h-[36px] px-3 py-1 rounded-btn bg-white border border-teal-300 text-xs font-semibold text-ink-primary hover:bg-teal-100/60"
-              >
-                Today&apos;s Medicines
-              </button>
-              <button
-                type="button"
-                onClick={() => handleVoiceCommandIntent('help', 'call_caregiver')}
-                className="min-h-[36px] px-3 py-1 rounded-btn bg-white border border-teal-300 text-xs font-semibold text-ink-primary hover:bg-teal-100/60"
-              >
-                Call Caregiver
               </button>
             </div>
           </div>

@@ -173,6 +173,26 @@ export function playDueAlertTone(): void {
   }
 }
 
+type SpeakingListener = (speaking: boolean) => void;
+const speakingListeners = new Set<SpeakingListener>();
+
+function notifySpeaking(speaking: boolean): void {
+  speakingListeners.forEach((listener) => {
+    try {
+      listener(speaking);
+    } catch {
+      // Ignore listener errors
+    }
+  });
+}
+
+export function subscribeSpeakingState(listener: SpeakingListener): () => void {
+  speakingListeners.add(listener);
+  return () => {
+    speakingListeners.delete(listener);
+  };
+}
+
 /**
  * Speaks arbitrary text using the Web Speech Synthesis API.
  * Safe no-op if speechSynthesis is unavailable or speaking is disabled.
@@ -201,10 +221,14 @@ export function speakText(text: string): void {
     utterance.rate = 0.9; // Clear, calm cadence for elderly listeners
     utterance.pitch = 1.0;
     utterance.volume = 1.0;
+    utterance.onstart = () => notifySpeaking(true);
+    utterance.onend = () => notifySpeaking(false);
+    utterance.onerror = () => notifySpeaking(false);
     window.speechSynthesis.cancel();
+    notifySpeaking(true);
     window.speechSynthesis.speak(utterance);
   } catch {
-    // Ignore speech synthesis errors in restricted/headless environments
+    notifySpeaking(false);
   }
 }
 
@@ -218,6 +242,8 @@ export function stopSpeaking(): void {
     }
   } catch {
     // Ignore speech synthesis errors
+  } finally {
+    notifySpeaking(false);
   }
 }
 
