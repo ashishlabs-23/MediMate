@@ -329,7 +329,7 @@ export function CompleteProfileGate() {
             <legend className="mb-2 text-sm font-semibold text-ink-primary">How will you use MediMate?</legend>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               {(['elderly', 'caregiver', 'dual'] as const).map((value) => (
-                <label key={value} className="flex min-h-touch cursor-pointer items-center gap-2 rounded-btn border border-ink-muted/30 p-3 text-sm text-ink-primary">
+                <label key={value} className="flex min-h-touch cursor-pointer items-center gap-2 rounded-btn border border-ink-muted/30 p-3 text-sm text-ink-primary focus-within:ring-[3px] focus-within:ring-focus">
                   <input
                     type="radio"
                     name="onboarding-role"

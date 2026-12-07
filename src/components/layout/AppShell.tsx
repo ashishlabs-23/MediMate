@@ -5,14 +5,15 @@
  * Also synchronizes highContrast & largeText preferences to document.documentElement.
  */
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useInRouterContext, useLocation, useNavigate } from 'react-router-dom';
-import { Monitor, Moon, Settings, Sun, WifiOff } from 'lucide-react';
+import { Settings, WifiOff } from 'lucide-react';
 import { useAuthContext } from '../../contexts/AuthContext';
-import { useTheme } from '../../contexts/ThemeContext';
+import { useModalDialog } from '../../hooks/useModalDialog';
 import type { AccessibilityPreferences } from '../../types/firestore';
 import { InstallPromptBanner } from '../pwa/InstallPromptBanner';
 import { SettingsModal } from '../settings/SettingsModal';
+import { ThemeToggle } from '../ui/ThemeToggle';
 import {
   getLastSyncedAt,
   getPendingOfflineCount,
@@ -55,7 +56,7 @@ function RoleSwitcher() {
             void navigate('/app/today');
           }
         }}
-        className={`min-h-touch min-w-touch min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-brand-teal ${
+        className={`min-h-touch min-w-touch px-3 py-1.5 rounded-btn text-xs sm:text-sm font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-brand-teal ${
           !isCaregiverView
             ? 'bg-white text-brand-teal-dark shadow-sm'
             : 'text-white hover:bg-white/15'
@@ -71,7 +72,7 @@ function RoleSwitcher() {
             void navigate('/app/caregiver');
           }
         }}
-        className={`min-h-touch min-w-touch min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-brand-teal ${
+        className={`min-h-touch min-w-touch px-3 py-1.5 rounded-btn text-xs sm:text-sm font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-brand-teal ${
           isCaregiverView
             ? 'bg-white text-brand-teal-dark shadow-sm'
             : 'text-white hover:bg-white/15'
@@ -117,18 +118,16 @@ export function AppShell({ children }: AppShellProps) {
     signOut,
     updateAccessibilityPreferences,
   } = useAuthContext();
-  const { theme, setTheme } = useTheme();
   const inRouter = useInRouterContext();
-
-  const cycleTheme = () => {
-    const next = theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system';
-    setTheme(next);
-  };
-  const ThemeIcon = theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor;
-  const themeLabel = theme === 'light' ? 'Light' : theme === 'dark' ? 'Dark' : 'System';
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isSignOutConfirmOpen, setIsSignOutConfirmOpen] = useState(false);
+  const signOutDialogRef = useRef<HTMLDivElement>(null);
+  useModalDialog(
+    isSignOutConfirmOpen,
+    () => setIsSignOutConfirmOpen(false),
+    signOutDialogRef
+  );
   const [localPrefsOverride, setLocalPrefsOverride] = useState<
     Partial<AccessibilityPreferences>
   >({});
@@ -277,8 +276,8 @@ export function AppShell({ children }: AppShellProps) {
           {/* Dual Role Switcher (only for dual-role or demo users inside a router) */}
           {inRouter && canSwitchRole && <RoleSwitcher />}
 
-          {/* Role badge + Settings + Sign out */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          {/* Role badge + Theme + Settings + Sign out */}
+          <div className="flex items-center gap-1.5 sm:gap-2.5">
             {roleName && (
               <span
                 aria-label={`Role: ${roleName}`}
@@ -290,22 +289,7 @@ export function AppShell({ children }: AppShellProps) {
                 {roleName}
               </span>
             )}
-            <button
-              type="button"
-              onClick={cycleTheme}
-              aria-label={`Theme: ${themeLabel} (tap to switch)`}
-              title={`Theme: ${themeLabel} (tap to switch)`}
-              className="
-                min-h-touch min-w-touch min-h-[44px] min-w-[44px] inline-flex items-center gap-1.5
-                px-3 py-2 rounded-btn bg-white/10 text-white text-sm font-medium
-                hover:bg-white/20 active:bg-white/30
-                focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-brand-teal
-                transition-colors
-              "
-            >
-              <ThemeIcon className="w-4 h-4" aria-hidden="true" />
-              <span className="hidden md:inline">{themeLabel}</span>
-            </button>
+            <ThemeToggle variant="navbar" showLabelOnDesktop />
             <button
               type="button"
               onClick={() => setIsSettingsOpen(true)}
@@ -313,8 +297,8 @@ export function AppShell({ children }: AppShellProps) {
               aria-haspopup="dialog"
               aria-expanded={isSettingsOpen}
               className="
-                min-h-touch min-w-touch min-h-[44px] min-w-[44px] inline-flex items-center gap-1.5
-                px-3 py-2 rounded-btn bg-white/10 text-white text-sm font-medium
+                min-h-touch min-w-touch inline-flex items-center gap-1.5
+                px-2.5 sm:px-3 py-2 rounded-btn bg-white/10 text-white text-sm font-medium
                 hover:bg-white/20 active:bg-white/30
                 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-brand-teal
                 transition-colors
@@ -328,7 +312,7 @@ export function AppShell({ children }: AppShellProps) {
               onClick={handleSignOutClick}
               aria-label="Sign out"
               className="
-                min-h-touch min-w-touch min-h-[44px] min-w-[44px] px-4 py-2 rounded-btn
+                min-h-touch min-w-touch px-3 sm:px-4 py-2 rounded-btn
                 bg-white/10 text-white text-sm font-medium
                 hover:bg-white/20 active:bg-white/30
                 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-brand-teal
@@ -425,11 +409,13 @@ export function AppShell({ children }: AppShellProps) {
           }}
         >
           <div
+            ref={signOutDialogRef}
+            tabIndex={-1}
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="sign-out-dialog-title"
             aria-describedby="sign-out-dialog-desc"
-            className="w-full max-w-sm rounded-card bg-surface border border-slate-200 shadow-2xl p-6 space-y-4"
+            className="w-full max-w-sm max-h-[90vh] overflow-y-auto rounded-card bg-surface border border-slate-200 shadow-2xl p-6 space-y-4"
           >
             <h3
               id="sign-out-dialog-title"
@@ -447,7 +433,7 @@ export function AppShell({ children }: AppShellProps) {
               <button
                 type="button"
                 onClick={() => setIsSignOutConfirmOpen(false)}
-                className="min-h-touch min-w-touch px-4 py-2 rounded-btn border border-slate-300 text-ink text-sm font-semibold hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-focus transition-colors"
+                className="min-h-touch min-w-touch px-4 py-2 rounded-btn border border-slate-300 text-ink-primary text-sm font-semibold hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-focus transition-colors"
               >
                 Cancel
               </button>

@@ -2,16 +2,40 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --color-canvas: 248 250 252;
+  --color-surface: 255 255 255;
+  --color-ink-primary: 15 23 42;
+  --color-ink-secondary: 51 65 85;
+  --color-ink-muted: 71 85 105;
+  --color-brand-teal: 17 94 89;
+  --color-brand-teal-light: 204 251 241;
+  --color-brand-teal-dark: 4 47 46;
+  --color-taken: 22 101 52;
+  --color-taken-bg: 220 252 231;
+  --color-snooze: 180 83 9;
+  --color-snooze-text: 146 64 14;
+  --color-snooze-bg: 254 243 199;
+  --color-alert: 153 27 27;
+  --color-alert-bg: 254 242 242;
+  --color-alert-chip: 254 226 226;
+  --color-due: 30 64 175;
+  --color-due-bg: 219 234 254;
+  --color-pending: 7 89 133;
+  --color-pending-bg: 224 242 254;
+  --color-focus: 2 132 199;
+}
+
 @layer base {
   html {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     font-size: 100%;
-    background-color: #F8FAFC;
-    color: #0F172A;
+    background-color: rgb(var(--color-canvas));
+    color: rgb(var(--color-ink-primary));
   }
 
   *:focus-visible {
-    outline: 3px solid #0284C7;
+    outline: 3px solid rgb(var(--color-focus));
     outline-offset: 2px;
   }
 }
@@ -24,31 +48,53 @@ html[data-large-text="true"] {
 
 /* ── Dark Mode Tokens ─────────────────────────────────────────────────────── */
 html.dark {
-  background-color: #0F172A;
+  --color-canvas: 11 15 25;
+  --color-surface: 21 29 47;
+  --color-ink-primary: 248 250 252;
+  --color-ink-secondary: 203 213 225;
+  --color-ink-muted: 148 163 184;
+  --color-brand-teal-light: 6 78 59;
+  --color-taken-bg: 11 46 34;
+  --color-snooze-text: 252 211 77;
+  --color-snooze-bg: 46 33 11;
+  --color-alert-bg: 46 17 21;
+  --color-alert-chip: 69 10 10;
+  --color-due: 147 197 253;
+  --color-due-bg: 16 35 62;
+  --color-pending: 125 211 252;
+  --color-pending-bg: 12 37 56;
+  --color-focus: 56 189 248;
+  background-color: #0B0F19;
   color: #F8FAFC;
   color-scheme: dark;
 }
 
 html.dark body {
-  background-color: #0F172A;
+  background-color: #0B0F19;
   color: #F8FAFC;
 }
 
 /* Background surfaces in dark mode */
 html.dark .bg-canvas { background-color: #0B0F19; }
 html.dark .bg-surface { background-color: #151D2F; }
+html.dark .bg-surface\/95 { background-color: rgba(21, 29, 47, 0.95); }
 html.dark .bg-white { background-color: #151D2F; }
+html.dark .bg-white\/70 { background-color: rgba(21, 29, 47, 0.78); }
 html.dark .bg-white\/95 { background-color: rgba(21, 29, 47, 0.95); }
 html.dark .bg-slate-50 { background-color: #1A2338; }
 html.dark .bg-slate-50\/70 { background-color: rgba(26, 35, 56, 0.7); }
 html.dark .bg-slate-100 { background-color: #242F48; }
+html.dark .bg-slate-200 { background-color: #2D3748; }
 html.dark .bg-teal-50 { background-color: #0F2E2C; }
+html.dark .bg-teal-50\/70 { background-color: rgba(15, 46, 44, 0.75); }
 html.dark .bg-teal-100 { background-color: #134E4A; }
 html.dark .bg-emerald-50 { background-color: #0B2E22; }
+html.dark .bg-emerald-50\/90 { background-color: rgba(11, 46, 34, 0.9); }
 html.dark .bg-emerald-100 { background-color: #064E3B; }
 html.dark .bg-amber-50 { background-color: #2E210B; }
 html.dark .bg-amber-100 { background-color: #451A03; }
 html.dark .bg-red-50 { background-color: #2E1115; }
+html.dark .bg-red-100 { background-color: #450A0A; }
 html.dark .bg-blue-50 { background-color: #10233E; }
 html.dark .bg-sky-50 { background-color: #0C2538; }
 
@@ -75,7 +121,11 @@ html.dark .text-slate-700 { color: #CBD5E1; }
 html.dark .text-slate-600 { color: #94A3B8; }
 html.dark .text-slate-500 { color: #94A3B8; }
 html.dark .text-emerald-700,
-html.dark .text-emerald-800 { color: #6EE7B7; }
+html.dark .text-emerald-800,
+html.dark .text-emerald-900,
+html.dark .text-emerald-950 { color: #6EE7B7; }
+html.dark .text-teal-800,
+html.dark .text-teal-900 { color: #5EEAD4; }
 html.dark .text-sky-700,
 html.dark .text-sky-800 { color: #7DD3FC; }
 html.dark .text-amber-700,
@@ -90,9 +140,14 @@ html.dark .text-alert-text { color: #FCA5A5; }
 html.dark .bg-taken-bg { background-color: #0B2E22; }
 html.dark .bg-snooze-bg { background-color: #2E210B; }
 html.dark .bg-alert-bg { background-color: #2E1115; }
+html.dark .bg-due-bg { background-color: #10233E; }
+html.dark .bg-pending-bg { background-color: #0C2538; }
+html.dark .text-due { color: #93C5FD; }
+html.dark .text-pending { color: #7DD3FC; }
 html.dark .border-snooze { border-color: #F59E0B; }
 html.dark .text-red-700,
-html.dark .text-red-800 { color: #FCA5A5; }
+html.dark .text-red-800,
+html.dark .text-red-900 { color: #FCA5A5; }
 html.dark .text-blue-800 { color: #93C5FD; }
 
 /* Borders in dark mode */
@@ -103,12 +158,14 @@ html.dark .border-slate-300 { border-color: #3E4C66; }
 html.dark .border-teal-200 { border-color: #115E59; }
 html.dark .border-teal-300 { border-color: #0F766E; }
 html.dark .border-emerald-200 { border-color: #065F46; }
+html.dark .border-emerald-300 { border-color: #047857; }
 html.dark .border-sky-200 { border-color: #075985; }
 html.dark .border-amber-200,
 html.dark .border-amber-300 { border-color: #92400E; }
 html.dark .border-red-200,
 html.dark .border-red-300 { border-color: #991B1B; }
 html.dark .border-blue-200 { border-color: #1E40AF; }
+html.dark .border-blue-300 { border-color: #1D4ED8; }
 
 /* Brand teal in dark mode */
 html.dark .bg-brand-teal-light { background-color: #064E3B; }
@@ -125,8 +182,23 @@ html.dark .active\:bg-slate-100:active { background-color: #2D3748; }
 /* ── High-Contrast Accessibility Mode ──────────────────────────────────────── */
 html.high-contrast,
 html[data-high-contrast="true"] {
+  --color-canvas: 255 255 255;
+  --color-surface: 255 255 255;
+  --color-ink-primary: 0 0 0;
+  --color-ink-secondary: 0 0 0;
+  --color-ink-muted: 0 0 0;
+  --color-brand-teal: 4 47 46;
+  --color-brand-teal-light: 204 251 241;
+  --color-brand-teal-dark: 4 47 46;
+  --color-taken: 5 46 22;
+  --color-snooze-text: 120 53 15;
+  --color-alert: 127 29 29;
+  --color-due: 12 74 110;
+  --color-pending: 12 74 110;
+  --color-focus: 0 0 0;
   background-color: #FFFFFF;
   color: #000000;
+  color-scheme: light;
 }
 
 html.high-contrast body,
@@ -141,8 +213,12 @@ html.high-contrast .bg-canvas,
 html[data-high-contrast="true"] .bg-canvas,
 html.high-contrast .bg-surface,
 html[data-high-contrast="true"] .bg-surface,
+html.high-contrast .bg-white,
+html[data-high-contrast="true"] .bg-white,
 html.high-contrast .bg-white\/70,
-html[data-high-contrast="true"] .bg-white\/70 {
+html[data-high-contrast="true"] .bg-white\/70,
+html.high-contrast .bg-white\/95,
+html[data-high-contrast="true"] .bg-white\/95 {
   background-color: #FFFFFF;
   color: #000000;
 }

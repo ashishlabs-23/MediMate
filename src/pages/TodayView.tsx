@@ -49,6 +49,7 @@ import {
   type VoiceCommandIntent,
 } from '../lib/voiceCommands';
 import { useReminderScheduler } from '../hooks/useReminderScheduler';
+import { useModalDialog } from '../hooks/useModalDialog';
 import { evaluateDoseState } from '../domain/stateMachine';
 import { DoseCard } from '../components/dose/DoseCard';
 import { AddMedicationModal, type MedicationFormPayload } from '../components/caregiver/AddMedicationModal';
@@ -139,7 +140,8 @@ export function TodayView() {
   const [activeAlarmDose, setActiveAlarmDose] = useState<DoseLogDocument | null>(null);
   const stopAlarmRef = useRef<(() => void) | null>(null);
   const stopVoiceListeningRef = useRef<(() => void) | null>(null);
-  const inlineModalTriggerRef = useRef<HTMLElement | null>(null);
+  const shareDialogRef = useRef<HTMLDivElement>(null);
+  const helpDialogRef = useRef<HTMLDivElement>(null);
 
   const stopActiveAlarm = useCallback(() => {
     stopAlarmRef.current?.();
@@ -162,43 +164,23 @@ export function TodayView() {
   const [isAddMedModalOpen, setIsAddMedModalOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
 
-  const openHelpModal = () => {
-    if (document.activeElement instanceof HTMLElement) {
-      inlineModalTriggerRef.current = document.activeElement;
-    }
-    setIsHelpModalOpen(true);
-  };
+  useModalDialog(
+    isShareModalOpen,
+    () => {
+      setCareCircleActionError(null);
+      setIsShareModalOpen(false);
+    },
+    shareDialogRef
+  );
 
-  const openShareModal = () => {
-    if (document.activeElement instanceof HTMLElement) {
-      inlineModalTriggerRef.current = document.activeElement;
-    }
-    setIsShareModalOpen(true);
-  };
+  useModalDialog(
+    isHelpModalOpen,
+    () => setIsHelpModalOpen(false),
+    helpDialogRef
+  );
 
-  useEffect(() => {
-    if (isShareModalOpen || isHelpModalOpen) {
-      const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') {
-          if (isShareModalOpen) {
-            setCareCircleActionError(null);
-            setIsShareModalOpen(false);
-          }
-          if (isHelpModalOpen) {
-            setIsHelpModalOpen(false);
-          }
-        }
-      };
-      document.addEventListener('keydown', handleKeyDown);
-      return () => document.removeEventListener('keydown', handleKeyDown);
-    }
-
-    if (inlineModalTriggerRef.current) {
-      inlineModalTriggerRef.current.focus();
-      inlineModalTriggerRef.current = null;
-    }
-    return undefined;
-  }, [isShareModalOpen, isHelpModalOpen]);
+  const openHelpModal = () => setIsHelpModalOpen(true);
+  const openShareModal = () => setIsShareModalOpen(true);
   const [pendingUndo, setPendingUndo] = useState<PendingUndoCommit | null>(null);
   const pendingUndoRef = useRef<PendingUndoCommit | null>(null);
   const unsubRef = useRef<(() => void) | null>(null);
@@ -1152,7 +1134,7 @@ export function TodayView() {
               type="button"
               onClick={openShareModal}
               aria-label="Family Circle"
-              className="min-h-touch min-w-touch shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-btn bg-surface border border-slate-300 text-ink-primary text-xs sm:text-sm font-semibold hover:bg-slate-50 focus:outline-none focus:ring-[3px] focus:ring-focus transition-colors shadow-2xs"
+              className="min-h-touch min-w-touch shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-btn bg-surface border border-slate-300 text-ink-primary text-xs sm:text-sm font-semibold hover:bg-slate-50 focus:outline-none focus:ring-[3px] focus:ring-focus transition-colors shadow-sm"
             >
               <Users className="w-4 h-4 text-brand-teal" aria-hidden="true" />
               <span className="hidden sm:inline">Family Circle</span>
@@ -1172,7 +1154,7 @@ export function TodayView() {
         <section
           data-testid="senior-assist-bar"
           aria-label="Voice and Help shortcuts"
-          className="mb-5 rounded-card border border-slate-200 bg-surface p-3.5 shadow-2xs space-y-3"
+          className="mb-5 rounded-card border border-slate-200 bg-surface p-3.5 shadow-sm space-y-3"
         >
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -1249,49 +1231,49 @@ export function TodayView() {
             <button
               type="button"
               onClick={handleReadNextDose}
-              className="min-h-[36px] px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
+              className="min-h-touch px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
             >
               &ldquo;What&apos;s next?&rdquo;
             </button>
             <button
               type="button"
               onClick={() => handleVoiceCommandIntent('morning', 'list_period')}
-              className="min-h-[36px] px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
+              className="min-h-touch px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
             >
               &ldquo;Morning dose&rdquo;
             </button>
             <button
               type="button"
               onClick={() => handleVoiceCommandIntent('evening', 'list_period')}
-              className="min-h-[36px] px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
+              className="min-h-touch px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
             >
               &ldquo;Evening dose&rdquo;
             </button>
             <button
               type="button"
               onClick={() => handleVoiceCommandIntent('today medicines', 'list_today')}
-              className="min-h-[36px] px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
+              className="min-h-touch px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
             >
               &ldquo;Today&apos;s schedule&rdquo;
             </button>
             <button
               type="button"
               onClick={() => handleVoiceCommandIntent('mark as taken', 'mark_taken')}
-              className="min-h-[36px] px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
+              className="min-h-touch px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
             >
               &ldquo;Mark as taken&rdquo;
             </button>
             <button
               type="button"
               onClick={() => handleVoiceCommandIntent('snooze', 'snooze')}
-              className="min-h-[36px] px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
+              className="min-h-touch px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
             >
               &ldquo;Snooze 10 min&rdquo;
             </button>
             <button
               type="button"
               onClick={() => handleVoiceCommandIntent('add medicine', 'add_medication')}
-              className="min-h-[36px] px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
+              className="min-h-touch px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
             >
               &ldquo;Add medicine&rdquo;
             </button>
@@ -1454,7 +1436,7 @@ export function TodayView() {
                 className="min-h-touch min-w-touch inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-btn bg-brand-teal text-white font-semibold text-sm hover:bg-brand-teal-dark focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shadow-sm"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>+ Add Medication</span>
+                <span>Add Medication</span>
               </button>
             </div>
             <p className="text-xs text-ink-muted">Enjoy your day! 🌟</p>
@@ -1585,7 +1567,7 @@ export function TodayView() {
           <button
             type="button"
             onClick={() => setIsShareModalOpen(true)}
-            className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-brand-teal hover:text-brand-teal-dark hover:underline focus:outline-none focus:ring-2 focus:ring-focus rounded px-2 py-1 transition-colors"
+            className="min-h-touch inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-brand-teal hover:text-brand-teal-dark hover:underline focus:outline-none focus:ring-2 focus:ring-focus rounded px-3 py-2 transition-colors"
           >
             <Users className="w-4 h-4" aria-hidden="true" />
             <span>Need to connect a family caregiver? View Invite Code</span>
@@ -1606,10 +1588,12 @@ export function TodayView() {
           }}
         >
           <div
+            ref={shareDialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-labelledby="share-circle-dialog-title"
-            className="w-full max-w-md rounded-card bg-surface border border-slate-200 shadow-2xl p-6 space-y-4"
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-card bg-surface border border-slate-200 shadow-2xl p-6 space-y-4"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -1717,7 +1701,7 @@ export function TodayView() {
                   disabled={!careInviteCode}
                   onClick={() => void handleNativeShare()}
                   aria-label="Share via device"
-                  className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 text-ink hover:bg-slate-200 disabled:opacity-50 border border-slate-300 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-focus transition-colors"
+                  className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 text-ink-primary hover:bg-slate-200 disabled:opacity-50 border border-slate-300 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-focus transition-colors"
                 >
                   <Share2 className="w-3.5 h-3.5 text-ink-secondary" aria-hidden="true" />
                   <span>Share…</span>
@@ -1776,9 +1760,9 @@ export function TodayView() {
                                     permission
                                   )
                                 }
-                                className={`min-h-[36px] px-2.5 py-1 text-xs rounded-btn font-semibold border transition-colors focus:outline-none focus:ring-2 focus:ring-focus disabled:opacity-50 disabled:cursor-not-allowed ${isEnabled
+                                className={`min-h-touch px-3 py-1.5 text-xs rounded-btn font-semibold border transition-colors focus:outline-none focus:ring-2 focus:ring-focus disabled:opacity-50 disabled:cursor-not-allowed ${isEnabled
                                   ? 'bg-brand-teal text-white border-brand-teal'
-                                  : 'bg-white text-ink-secondary border-slate-300 hover:bg-slate-100'
+                                  : 'bg-surface text-ink-secondary border-slate-300 hover:bg-slate-100'
                                   }`}
                               >
                                 {label}
@@ -1912,7 +1896,11 @@ export function TodayView() {
             if (e.target === e.currentTarget) setIsHelpModalOpen(false);
           }}
         >
-          <div className="w-full max-w-md rounded-card bg-surface border border-slate-200 p-6 shadow-xl space-y-4">
+          <div
+            ref={helpDialogRef}
+            tabIndex={-1}
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-card bg-surface border border-slate-200 p-6 shadow-xl space-y-4"
+          >
             <div className="flex items-center justify-between">
               <h2 id="senior-help-title" className="text-lg font-bold text-ink-primary">
                 Need Help?
@@ -1922,14 +1910,14 @@ export function TodayView() {
                 autoFocus
                 onClick={() => setIsHelpModalOpen(false)}
                 aria-label="Close Help dialog"
-                className="min-h-touch min-w-touch min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-btn text-ink-secondary hover:bg-slate-100"
+                className="min-h-touch min-w-touch inline-flex items-center justify-center rounded-btn text-ink-secondary hover:bg-slate-100"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 
             <p className="text-sm text-ink-secondary">
-              Tap the large green <strong>Taken</strong> button after taking your medicine, or tap <strong>Remind Me in 10 min</strong> if you need more time.
+              Tap the large green <strong>Taken</strong> button after taking your medicine, or tap <strong>Remind Me Later (10 min)</strong> if you need more time.
             </p>
 
             {(careCircle?.caregiverPhone || careCircle?.patientPhone) ? (

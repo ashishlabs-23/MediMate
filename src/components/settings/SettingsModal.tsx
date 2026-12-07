@@ -388,7 +388,7 @@ export function SettingsModal({
                       <span className="sr-only">{checked ? 'On' : 'Off'}</span>
                       <span
                         aria-hidden="true"
-                        className="h-6 w-6 rounded-full bg-white shadow-sm"
+                        className="h-6 w-6 rounded-full bg-[#FFFFFF] shadow-sm"
                       />
                     </button>
                   </div>
@@ -556,7 +556,7 @@ export function SettingsModal({
                 className={`min-h-touch min-w-touch min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-btn border text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2 ${
                   escalationPolicy.quietHoursEnabled
                     ? 'bg-brand-teal text-white border-brand-teal'
-                    : 'bg-white text-ink-primary border-slate-300 hover:bg-slate-100'
+                    : 'bg-surface text-ink-primary border-slate-300 hover:bg-slate-100'
                 }`}
               >
                 {escalationPolicy.quietHoursEnabled ? 'On' : 'Off'}
@@ -613,7 +613,7 @@ export function SettingsModal({
             href="/#how-it-works"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-xs sm:text-sm font-semibold text-brand-teal hover:underline inline-flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-focus rounded"
+            className="min-h-touch px-1 text-xs sm:text-sm font-semibold text-brand-teal hover:underline inline-flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-focus rounded"
           >
             <span>Learn How MediMate Works ↗</span>
           </a>

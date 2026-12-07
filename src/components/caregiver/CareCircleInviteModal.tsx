@@ -517,10 +517,10 @@ export function CareCircleInviteModal({
                 </h3>
               </div>
 
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <code
                   aria-label={`Care Circle invite code ${effectiveCode}`}
-                  className="flex-1 min-h-touch inline-flex items-center px-3.5 py-2 rounded-btn border border-slate-200 bg-surface font-mono text-lg font-bold tracking-widest text-brand-teal select-all"
+                  className="flex-1 min-w-0 break-all min-h-touch inline-flex items-center px-3.5 py-2 rounded-btn border border-slate-200 bg-surface font-mono text-lg font-bold tracking-widest text-brand-teal select-all"
                 >
                   {effectiveCode}
                 </code>
@@ -560,13 +560,13 @@ export function CareCircleInviteModal({
                   value={inviteLink}
                   aria-label="Direct invite link"
                   onClick={(e) => (e.target as HTMLInputElement).select()}
-                  className="flex-1 min-h-[44px] px-3.5 py-2 rounded-btn border border-slate-200 bg-surface font-mono text-xs text-ink select-all focus:outline-none focus:ring-2 focus:ring-focus truncate"
+                  className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 rounded-btn border border-slate-200 bg-surface font-mono text-xs text-ink-primary select-all focus:outline-none focus:ring-2 focus:ring-focus truncate"
                 />
                 <button
                   type="button"
                   onClick={() => void handleCopyLink()}
                   aria-label="Direct share link"
-                  className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-btn bg-slate-100 hover:bg-slate-200 border border-slate-300 text-ink text-xs font-semibold focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shrink-0"
+                  className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-btn bg-slate-100 hover:bg-slate-200 border border-slate-300 text-ink-primary text-xs font-semibold focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shrink-0"
                 >
                   {linkCopied ? (
                     <Check className="w-4 h-4 text-emerald-600" aria-hidden="true" />
@@ -611,7 +611,7 @@ export function CareCircleInviteModal({
                     type="button"
                     onClick={() => void handleNativeShare()}
                     aria-label="Share via device"
-                    className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-100 text-ink hover:bg-slate-200 border border-slate-300 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-focus transition-colors"
+                    className="min-h-touch min-w-touch inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-100 text-ink-primary hover:bg-slate-200 border border-slate-300 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-focus transition-colors"
                   >
                     <Share2 className="w-3.5 h-3.5 text-ink-secondary" aria-hidden="true" />
                     <span>Share…</span>

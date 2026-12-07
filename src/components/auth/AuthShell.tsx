@@ -87,7 +87,7 @@ export function AuthShell({ children, label, onClose }: AuthShellProps) {
             ? { duration: 0 }
             : { type: 'spring', stiffness: 300, damping: 28 }
         }
-        className="relative max-h-[92vh] w-full max-w-md overflow-y-auto overflow-x-hidden rounded-t-card border border-ink-muted/20 bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xl sm:p-6 md:rounded-card md:pb-6 scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+        className="relative max-h-[92vh] w-full max-w-md overflow-y-auto overflow-x-hidden rounded-t-card border border-ink-muted/20 bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xl sm:p-6 md:rounded-card md:pb-6 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
       >
         <div
           aria-hidden="true"

@@ -555,7 +555,7 @@ export function LandingSections() {
                 <li>Timezone-aware daily schedules</li>
                 <li>Voice Assist &amp; repeating alarms</li>
                 <li>Granular Care Circle permissions</li>
-                <li>Offline sync &amp; WCAG 2.1 AA UI</li>
+                <li>Offline sync &amp; WCAG 2.2 AA UI</li>
               </ul>
             </div>
 

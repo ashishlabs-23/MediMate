@@ -674,7 +674,7 @@ export function LoginScreen() {
           I Am An:
         </label>
         <div
-          className="grid grid-cols-3 gap-1 rounded-btn bg-canvas p-1"
+          className="grid grid-cols-1 gap-1 rounded-btn bg-canvas p-1 sm:grid-cols-3"
           role="radiogroup"
           aria-label="Select User Role"
         >
@@ -1170,7 +1170,7 @@ export function LoginScreen() {
                 Try Demo — Sample Data Only
               </h2>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <motion.button
                 type="button"
                 disabled={isSubmitting}
@@ -1179,7 +1179,7 @@ export function LoginScreen() {
                   ? { whileHover: { y: -1 }, whileTap: { scale: 0.97 } }
                   : {})}
                 transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-                className="flex min-h-touch w-full items-center justify-center gap-1.5 rounded-btn border border-ink-muted/30 bg-surface px-2.5 py-2 text-xs font-semibold text-ink-primary transition-colors hover:bg-canvas focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-60"
+                className="flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-btn border border-ink-muted/30 bg-surface px-3 py-2.5 text-xs font-semibold text-ink-primary transition-colors hover:bg-canvas focus-visible:ring-[3px] focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <span aria-hidden="true">👴</span>
                 <span>Try Older Adult Demo (Ramesh Sharma)</span>
@@ -1192,7 +1192,7 @@ export function LoginScreen() {
                   ? { whileHover: { y: -1 }, whileTap: { scale: 0.97 } }
                   : {})}
                 transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-                className="flex min-h-touch w-full items-center justify-center gap-1.5 rounded-btn border border-ink-muted/30 bg-surface px-2.5 py-2 text-xs font-semibold text-ink-primary transition-colors hover:bg-canvas focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-60"
+                className="flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-btn border border-ink-muted/30 bg-surface px-3 py-2.5 text-xs font-semibold text-ink-primary transition-colors hover:bg-canvas focus-visible:ring-[3px] focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <span aria-hidden="true">👩‍⚕️</span>
                 <span>Try Caregiver Demo (Priya Sharma)</span>

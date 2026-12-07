@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { NAV_LINKS } from './landingData';
+import { ThemeToggle } from '../ui/ThemeToggle';
 
 export function LandingHeader() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -57,23 +58,27 @@ export function LandingHeader() {
           </Link>
           <Link
             to="/login?mode=signup"
-            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-5 rounded-btn bg-brand-teal text-sm font-semibold text-white hover:bg-brand-teal-dark transition-colors shadow-sm"
+            className="inline-flex items-center justify-center min-h-touch min-w-touch px-5 rounded-btn bg-brand-teal text-sm font-semibold text-white hover:bg-brand-teal-dark transition-colors shadow-sm"
           >
             Create Account
           </Link>
+          <ThemeToggle />
         </nav>
 
-        {/* Mobile menu toggle */}
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen((prev) => !prev)}
-          aria-expanded={mobileMenuOpen}
-          aria-controls="mobile-landing-nav"
-          aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          className="md:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-btn border border-slate-300 bg-surface text-ink-primary hover:bg-slate-50 transition-colors"
-        >
-          {mobileMenuOpen ? <X className="w-5 h-5" aria-hidden="true" /> : <Menu className="w-5 h-5" aria-hidden="true" />}
-        </button>
+        {/* Mobile theme + menu toggle */}
+        <div className="md:hidden flex items-center gap-2">
+          <ThemeToggle />
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-landing-nav"
+            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            className="inline-flex items-center justify-center min-h-touch min-w-touch rounded-btn border border-slate-300 bg-surface text-ink-primary hover:bg-slate-50 transition-colors"
+          >
+            {mobileMenuOpen ? <X className="w-5 h-5" aria-hidden="true" /> : <Menu className="w-5 h-5" aria-hidden="true" />}
+          </button>
+        </div>
       </div>
 
       {/* Mobile collapsible navigation drawer */}

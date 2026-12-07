@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AlertTriangle, Check, Plus, Trash2, X } from 'lucide-react';
+import { useModalDialog } from '../../hooks/useModalDialog';
 import { PillMarker } from '../dose/PillMarker';
 import type { MedicationDocument, PillShape } from '../../types/firestore';
 import { checkMedicationConflicts } from '../../lib/medicationReconciliation';
@@ -108,13 +109,22 @@ export function AddMedicationModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const nameInputRef = useRef<HTMLInputElement | null>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalDialog(
+    isOpen,
+    () => {
+      if (!isSubmitting) {
+        onClose();
+      }
+    },
+    dialogRef,
+    nameInputRef
+  );
 
   // Sync form state whenever modal opens or target medication changes
   useEffect(() => {
     if (!isOpen) return;
-
-    previousFocusRef.current = document.activeElement as HTMLElement | null;
 
     if (initialMedication) {
       setName(initialMedication.name);
@@ -151,33 +161,7 @@ export function AddMedicationModal({
     }
     setError(null);
     setIsSubmitting(false);
-
-    const timer = window.setTimeout(() => {
-      nameInputRef.current?.focus();
-    }, 0);
-
-    return () => {
-      window.clearTimeout(timer);
-      if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
-        previousFocusRef.current.focus();
-      }
-    };
   }, [isOpen, initialMedication]);
-
-  // Escape-to-close listener
-  useEffect(() => {
-    if (!isOpen) return;
-
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !isSubmitting) {
-        e.preventDefault();
-        onClose();
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isSubmitting, onClose]);
 
   const reconciliationWarnings = useMemo(() => {
     if (!existingMedications || existingMedications.length === 0) return [];
@@ -280,6 +264,8 @@ export function AddMedicationModal({
       role="presentation"
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="medication-modal-title"

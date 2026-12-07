@@ -72,7 +72,7 @@ export const HOW_IT_WORKS_STEPS: readonly HowItWorksStep[] = [
     stepNumber: 3,
     title: 'One-Tap Confirmation & Care Circle',
     description:
-      'A prominent high-contrast button confirms your dose with confirmation audio and 8-second undo. Caregivers monitor a live daily timeline with automated alerts if a dose remains unconfirmed past 30 minutes.',
+      'A prominent high-contrast button confirms your dose with confirmation audio and 5-second undo. Caregivers monitor a live daily timeline with automated alerts if a dose remains unconfirmed past 30 minutes.',
   },
 ];
 

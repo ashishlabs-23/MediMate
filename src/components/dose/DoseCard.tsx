@@ -150,8 +150,8 @@ export function DoseCard({ dose, onTaken, onSnooze, compact = false }: DoseCardP
       ].join(' ')}
     >
       {/* Pill marker + Status badge row */}
-      <div className="flex items-start justify-between mb-4">
-        <div className="flex items-center gap-4">
+      <div className="flex items-start justify-between gap-2 mb-4">
+        <div className="flex items-center gap-4 min-w-0">
           {/* 48×48 geometric pill SVG */}
           <PillMarker
             color={dose.color ?? '#0D9488'}
@@ -159,7 +159,7 @@ export function DoseCard({ dose, onTaken, onSnooze, compact = false }: DoseCardP
             name={dose.medicationName}
             dosage={dose.dosage}
           />
-          <div>
+          <div className="min-w-0">
             {/* Status "DUE NOW" badge — DESIGN.md §5.3 */}
             {isDue && (
               <span
@@ -225,7 +225,7 @@ export function DoseCard({ dose, onTaken, onSnooze, compact = false }: DoseCardP
             ? 'opacity-60 cursor-not-allowed bg-taken'
             : 'bg-taken hover:bg-green-800 active:bg-green-900',
         ].join(' ')}
-        style={{ minHeight: '68px', backgroundColor: isTerminal ? '#166534' : undefined }}
+        style={{ minHeight: '68px' }}
       >
         {justTaken || isTaken
           ? '✓ Recorded! Good job.'
@@ -253,7 +253,7 @@ export function DoseCard({ dose, onTaken, onSnooze, compact = false }: DoseCardP
             'focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2',
             'transition-colors border-2',
             snoozeable
-              ? 'bg-white border-snooze text-snooze hover:bg-snooze-bg active:bg-snooze-bg'
+              ? 'bg-surface border-snooze text-snooze hover:bg-snooze-bg active:bg-snooze-bg'
               : 'bg-slate-100 dark:bg-slate-800 border-slate-400 dark:border-slate-600 text-slate-700 dark:text-slate-300 font-medium cursor-not-allowed',
           ].join(' ')}
           style={{ minHeight: '52px' }}

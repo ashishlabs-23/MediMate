@@ -14,6 +14,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Timestamp } from 'firebase/firestore';
 import { CheckCircle2, PauseCircle, Pencil, PlayCircle, Plus } from 'lucide-react';
+import { useModalDialog } from '../hooks/useModalDialog';
 import {
   createMedication,
   getDoseLogsForDateRange,
@@ -179,6 +180,12 @@ export function CaregiverDashboard() {
   // Detect demo session: loginAsDemo() sets a mock uid that is not a real Firebase Auth token.
   // In test environment (Vitest), mockDb is used so we allow normal Firestore subscription flow.
   const isTestMode = typeof import.meta !== 'undefined' && import.meta.env?.MODE === 'test';
+  const resolutionDialogRef = useRef<HTMLDivElement>(null);
+  useModalDialog(
+    Boolean(pendingResolution),
+    () => setPendingResolution(null),
+    resolutionDialogRef
+  );
   const isDemoSession =
     isDemo ||
     (!isTestMode &&
@@ -1004,11 +1011,11 @@ export function CaregiverDashboard() {
           </div>
 
           {/* DESIGN.md §6.2: Patient Switcher Button */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 max-w-full min-w-0">
             {isCaregiverRole && linkedCircles.length > 0 ? (
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-btn bg-surface border border-slate-300 shadow-sm text-sm font-semibold text-ink-primary">
+              <div className="inline-flex max-w-full min-w-0 items-center gap-2 px-3 py-1.5 rounded-btn bg-surface border border-slate-300 shadow-sm text-sm font-semibold text-ink-primary">
                 <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                <label htmlFor="patient-switcher-select" className="text-ink-secondary text-xs font-bold uppercase tracking-wide">
+                <label htmlFor="patient-switcher-select" className="text-ink-secondary text-xs font-bold uppercase tracking-wide shrink-0">
                   Monitoring:
                 </label>
                 <select
@@ -1016,7 +1023,7 @@ export function CaregiverDashboard() {
                   aria-label="Select patient"
                   value={patientId ?? ''}
                   onChange={(e) => setSelectedPatientId(e.target.value)}
-                  className="bg-transparent font-bold text-brand-teal focus:outline-none cursor-pointer py-1 pr-2"
+                  className="min-w-0 max-w-full truncate bg-transparent font-bold text-brand-teal rounded focus:outline-none focus-visible:ring-[3px] focus-visible:ring-focus cursor-pointer py-1 pr-2"
                 >
                   {linkedCircles.map((circle) => {
                     const isSelected = circle.patientId === patientId;
@@ -1137,7 +1144,7 @@ export function CaregiverDashboard() {
                 return (
                   <div
                     key={d.id}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-white/70 rounded-btn border border-red-200"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-surface/90 rounded-btn border border-red-200"
                   >
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -1204,7 +1211,7 @@ export function CaregiverDashboard() {
                             onClick={() => openResolutionConfirm(d, 'taken')}
                             className="
                               min-h-[44px] px-4 py-2 rounded-btn
-                              bg-white border border-slate-300 text-ink-primary text-sm font-semibold
+                              bg-surface border border-slate-300 text-ink-primary text-sm font-semibold
                               hover:bg-slate-50 active:bg-slate-100
                               focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2
                               shadow-sm transition-colors
@@ -1217,7 +1224,7 @@ export function CaregiverDashboard() {
                             onClick={() => openResolutionConfirm(d, 'missed')}
                             className="
                               min-h-[44px] px-3 py-2 rounded-btn
-                              bg-white border border-red-200 text-red-700 text-xs font-semibold
+                              bg-surface border border-red-200 text-red-700 text-xs font-semibold
                               hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2
                               transition-colors
                             "
@@ -1585,7 +1592,7 @@ export function CaregiverDashboard() {
                     <button
                       type="submit"
                       disabled={isPairing}
-                      className="w-full min-h-[38px] py-1.5 px-3 rounded-btn bg-brand-teal text-white text-xs font-bold hover:bg-brand-teal-dark focus:outline-none focus:ring-2 focus:ring-brand-teal focus:ring-offset-2 transition-colors disabled:opacity-50"
+                      className="w-full min-h-touch py-2 px-3 rounded-btn bg-brand-teal text-white text-xs font-bold hover:bg-brand-teal-dark focus:outline-none focus:ring-2 focus:ring-brand-teal focus:ring-offset-2 transition-colors disabled:opacity-50"
                     >
                       {isPairing ? 'Connecting…' : 'Connect Patient'}
                     </button>
@@ -1805,10 +1812,12 @@ export function CaregiverDashboard() {
             }}
           >
             <div
+              ref={resolutionDialogRef}
+              tabIndex={-1}
               role="alertdialog"
               aria-modal="true"
               aria-labelledby="dose-resolution-confirm-title"
-              className="w-full max-w-md rounded-card bg-surface border border-slate-200 shadow-2xl p-6 space-y-4"
+              className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-card bg-surface border border-slate-200 shadow-2xl p-6 space-y-4"
             >
               <h2
                 id="dose-resolution-confirm-title"
@@ -1837,7 +1846,7 @@ export function CaregiverDashboard() {
                   type="button"
                   autoFocus
                   onClick={() => setPendingResolution(null)}
-                  className="min-h-[44px] px-4 py-2 rounded-btn border border-slate-300 bg-white text-ink-primary text-sm font-semibold hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-focus"
+                  className="min-h-touch px-4 py-2 rounded-btn border border-slate-300 bg-surface text-ink-primary text-sm font-semibold hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-focus"
                 >
                   Cancel
                 </button>
