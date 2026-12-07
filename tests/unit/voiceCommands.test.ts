@@ -17,6 +17,7 @@ describe('Phase 7: parseVoiceCommand', () => {
     expect(parseVoiceCommand('No cancel', { awaitingConfirmation: true })).toBe('confirm_no');
     expect(parseVoiceCommand('Which medicine is due?')).toBe('read_next');
     expect(parseVoiceCommand('I had my tablet')).toBe('mark_taken');
+    expect(parseVoiceCommand('Add medicine')).toBe('add_medication');
     expect(parseVoiceCommand('What is the dose for morning?')).toBe('list_period');
     expect(parseVoicePeriod('What is the dose for morning?')).toBe('morning');
     expect(parseVoicePeriod('Night bedtime pills')).toBe('night');

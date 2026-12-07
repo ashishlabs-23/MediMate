@@ -981,6 +981,14 @@ export function TodayView() {
         speakIfEnabled(summary);
         return;
       }
+      if (intent === 'add_medication') {
+        setIsAddMedModalOpen(true);
+        const msg = 'Opened the Add Medication form.';
+        setVoiceFeedback(msg);
+        setLiveMessage(msg);
+        speakIfEnabled(msg);
+        return;
+      }
       if (intent === 'call_caregiver') {
         openHelpModal();
         const msg = 'Opened Help and Caregiver contact options.';
@@ -1220,6 +1228,27 @@ export function TodayView() {
             >
               &ldquo;Today&apos;s schedule&rdquo;
             </button>
+            <button
+              type="button"
+              onClick={() => handleVoiceCommandIntent('mark as taken', 'mark_taken')}
+              className="min-h-[36px] px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
+            >
+              &ldquo;Mark as taken&rdquo;
+            </button>
+            <button
+              type="button"
+              onClick={() => handleVoiceCommandIntent('snooze', 'snooze')}
+              className="min-h-[36px] px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
+            >
+              &ldquo;Snooze 10 min&rdquo;
+            </button>
+            <button
+              type="button"
+              onClick={() => handleVoiceCommandIntent('add medicine', 'add_medication')}
+              className="min-h-[36px] px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-ink-primary hover:bg-teal-50 hover:border-teal-300 transition-colors"
+            >
+              &ldquo;Add medicine&rdquo;
+            </button>
           </div>
         </section>
 
@@ -1228,34 +1257,20 @@ export function TodayView() {
             role="status"
             aria-live="polite"
             data-testid="voice-feedback-banner"
-            className="mb-4 rounded-card border border-teal-200 bg-teal-50 px-3.5 py-3 text-sm text-ink-primary flex items-start justify-between gap-2"
+            className="mb-4 rounded-card border-2 border-brand-teal bg-surface px-3.5 py-3 text-sm text-ink-primary flex items-start justify-between gap-2 shadow-sm"
           >
-            <p className="leading-snug pt-1.5">{voiceFeedback}</p>
-            <div className="flex items-center gap-1 shrink-0">
-              {isSpeakingVoice && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopSpeaking();
-                    setVoiceFeedback('Stopped speaking.');
-                  }}
-                  className="min-h-[44px] px-3 py-1 rounded-btn bg-white border border-red-300 text-xs font-bold text-red-800 hover:bg-red-50"
-                >
-                  Stop Speaking
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  stopSpeaking();
-                  setVoiceFeedback(null);
-                }}
-                aria-label="Dismiss voice message"
-                className="min-h-[44px] min-w-[44px] -mr-1 inline-flex items-center justify-center rounded-btn text-ink-secondary hover:bg-teal-100 focus:outline-none focus:ring-2 focus:ring-focus shrink-0"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
+            <p className="leading-snug pt-1.5 font-medium">{voiceFeedback}</p>
+            <button
+              type="button"
+              onClick={() => {
+                stopSpeaking();
+                setVoiceFeedback(null);
+              }}
+              aria-label="Dismiss voice message"
+              className="min-h-[44px] min-w-[44px] -mr-1 inline-flex items-center justify-center rounded-btn text-ink-secondary hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-focus shrink-0"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
           </div>
         )}
 
@@ -1309,7 +1324,7 @@ export function TodayView() {
             role="alert"
             aria-live="assertive"
             data-testid="active-alarm-banner"
-            className="mb-4 rounded-card border-2 border-brand-teal bg-teal-50 p-4 flex flex-wrap items-center justify-between gap-3 shadow-md"
+            className="mb-4 rounded-card border-2 border-brand-teal bg-surface p-4 flex flex-wrap items-center justify-between gap-3 shadow-md"
           >
             <div>
               <p className="font-bold text-ink-primary text-base">

@@ -189,7 +189,7 @@ test.describe('MediMate Complete Multi-Device UI & Accessibility Suite', () => {
       await expect(familyDialog).toBeHidden();
 
       // 3. Add Medication modal
-      await page.getByRole('button', { name: /Add Med/i }).click();
+      await page.getByRole('button', { name: 'Add Med', exact: true }).click();
       const addMedDialog = page.getByRole('dialog', { name: /Add Medication/i });
       await expect(addMedDialog).toBeVisible();
       await assertNoHorizontalOverflow(page);

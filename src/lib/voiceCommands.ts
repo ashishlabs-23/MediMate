@@ -9,6 +9,7 @@ export type VoiceCommandIntent =
   | 'list_period'
   | 'mark_taken'
   | 'snooze'
+  | 'add_medication'
   | 'call_caregiver'
   | 'stop_alarm'
   | 'stop_speaking'
@@ -67,6 +68,16 @@ export function parseVoiceCommand(
     text === 'mute'
   ) {
     return 'stop_speaking';
+  }
+  if (
+    text.includes('add medicine') ||
+    text.includes('add medication') ||
+    text.includes('new medicine') ||
+    text.includes('add pill') ||
+    text.includes('add tablet') ||
+    text.includes('add drops')
+  ) {
+    return 'add_medication';
   }
   if (
     text.includes('mark') ||
