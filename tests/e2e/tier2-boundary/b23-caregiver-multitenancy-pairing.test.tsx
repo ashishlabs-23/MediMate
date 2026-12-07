@@ -206,7 +206,7 @@ describe('Tier 2 — B23: Caregiver Multi-Tenancy & Invite-Code Pairing Boundari
         fireEvent.click(joinBtn);
       });
 
-      expect(await screen.findByText(/Metformin/i)).toBeInTheDocument();
+      expect((await screen.findAllByText(/Metformin/i)).length).toBeGreaterThanOrEqual(1);
     }
   );
 

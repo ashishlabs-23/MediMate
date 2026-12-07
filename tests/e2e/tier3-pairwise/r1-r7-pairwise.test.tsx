@@ -145,6 +145,12 @@ vi.mock('@/lib/generateTodayLogs', () => ({
 
 vi.mock('@/lib/sound', () => ({
   playConfirmationChime: vi.fn(),
+  playDueAlertTone: vi.fn(),
+  speakReminder: vi.fn(),
+  speakText: vi.fn(),
+  stopSpeaking: vi.fn(),
+  startRepeatingAlarm: vi.fn(() => () => {}),
+  subscribeSpeakingState: vi.fn(() => () => {}),
 }));
 
 import { LoginScreen } from '@/components/auth/LoginScreen';
@@ -749,7 +755,7 @@ describe('Tier 3 — R1–R7 & Google Sign-In Pairwise Interactions', () => {
         fireEvent.click(screen.getByRole('button', { name: /connect|join|pair/i }));
       });
 
-      expect(await screen.findByText(/Atorvastatin/i)).toBeInTheDocument();
+      expect((await screen.findAllByText(/Atorvastatin/i)).length).toBeGreaterThanOrEqual(1);
       expect(screen.queryByText(/SecretMed/i)).toBeNull();
       expect(() => mockDb.getDoc('dose_logs', 'dose_ramesh_secret', eveAuth)).toThrow(
         PermissionDeniedError

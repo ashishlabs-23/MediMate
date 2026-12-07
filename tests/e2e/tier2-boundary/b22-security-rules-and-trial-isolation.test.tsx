@@ -85,6 +85,10 @@ vi.mock('@/lib/sound', () => ({
   playConfirmationChime: vi.fn(),
   playDueAlertTone: vi.fn(),
   speakReminder: vi.fn(),
+  speakText: vi.fn(),
+  stopSpeaking: vi.fn(),
+  startRepeatingAlarm: vi.fn(() => () => {}),
+  subscribeSpeakingState: vi.fn(() => () => {}),
 }));
 
 import { useReminderScheduler } from '@/hooks/useReminderScheduler';

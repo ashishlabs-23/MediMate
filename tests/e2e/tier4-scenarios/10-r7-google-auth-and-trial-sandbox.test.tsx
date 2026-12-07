@@ -102,6 +102,12 @@ vi.mock('@/lib/generateTodayLogs', () => ({
 
 vi.mock('@/lib/sound', () => ({
   playConfirmationChime: vi.fn(),
+  playDueAlertTone: vi.fn(),
+  speakReminder: vi.fn(),
+  speakText: vi.fn(),
+  stopSpeaking: vi.fn(),
+  startRepeatingAlarm: vi.fn(() => () => {}),
+  subscribeSpeakingState: vi.fn(() => () => {}),
 }));
 
 import { LoginScreen } from '@/components/auth/LoginScreen';

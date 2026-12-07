@@ -36,6 +36,7 @@ vi.mock('../../src/lib/firestore', () => ({
     mockUpdateDoseLog(doseId, patch),
   getDoseLog: (doseId: string) => mockGetDoseLog(doseId),
   subscribeToCareCircle: vi.fn(() => vi.fn()),
+  subscribeToMedications: vi.fn(() => vi.fn()),
   createMedication: vi.fn(),
 }));
 
@@ -47,6 +48,10 @@ vi.mock('../../src/lib/sound', () => ({
   playConfirmationChime: () => mockPlayConfirmationChime(),
   playDueAlertTone: vi.fn(),
   speakReminder: vi.fn(),
+  speakText: vi.fn(),
+  stopSpeaking: vi.fn(),
+  startRepeatingAlarm: vi.fn(() => () => {}),
+  subscribeSpeakingState: vi.fn(() => () => {}),
 }));
 
 vi.mock('../../src/components/layout/AppShell', () => ({
