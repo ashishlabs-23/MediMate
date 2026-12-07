@@ -506,59 +506,86 @@ export function LandingSections() {
         </div>
       </section>
 
-      {/* §4.9 Academic Footer */}
+      {/* Professional Multi-Column Footer */}
       <footer
         role="contentinfo"
-        className="border-t border-slate-200 bg-surface py-10"
+        className="border-t border-slate-200 bg-surface py-12"
       >
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-8">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-            <div className="space-y-2 max-w-xl">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+            {/* Column 1: Brand & SDG 3 Mission */}
+            <div className="space-y-3">
               <div className="inline-flex items-center gap-2 text-lg font-bold text-ink-primary">
                 <HeartHandshake className="w-5 h-5 text-brand-teal" aria-hidden="true" />
                 <span>MediMate</span>
               </div>
               <p className="text-sm text-ink-secondary leading-relaxed">
-                Academic Project aligned with{' '}
-                <strong className="font-semibold text-ink-primary">
-                  UN SDG 3 — Good Health &amp; Well-Being (Targets 3.4 &amp; 3.8)
-                </strong>
-                . Built to support calm medication scheduling and family awareness without medical
-                claims.
+                A calm, accessibility-first medication reminder and caregiver companion built for older adults and their families.
+              </p>
+              <p className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-teal-50 text-brand-teal-dark border border-teal-200">
+                UN SDG 3 · Targets 3.4 &amp; 3.8
               </p>
             </div>
 
-            <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-3">
-              {NAV_LINKS.map((item) => (
-                <a
-                  key={item.href}
-                  href={item.href}
-                  className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-3 rounded-btn text-sm font-medium text-ink-secondary hover:text-brand-teal hover:bg-slate-100 transition-colors"
-                >
-                  {item.label}
-                </a>
-              ))}
-              <Link
-                to="/login"
-                className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-4 rounded-btn border border-slate-300 bg-surface text-sm font-semibold text-ink-primary hover:bg-slate-50 transition-colors"
-              >
-                Sign In
-              </Link>
-              <Link
-                to="/login?mode=signup"
-                className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-4 rounded-btn bg-brand-teal text-sm font-semibold text-white hover:bg-brand-teal-dark transition-colors"
-              >
-                Create Account
-              </Link>
+            {/* Column 2: Explore */}
+            <nav aria-label="Footer navigation" className="space-y-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-ink-secondary">
+                Explore
+              </h3>
+              <ul className="space-y-1">
+                {NAV_LINKS.map((item) => (
+                  <li key={item.href}>
+                    <a
+                      href={item.href}
+                      className="inline-flex items-center min-h-[44px] text-sm font-medium text-ink-secondary hover:text-brand-teal transition-colors"
+                    >
+                      {item.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
             </nav>
+
+            {/* Column 3: Capabilities */}
+            <div className="space-y-2.5">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-ink-secondary">
+                Platform Highlights
+              </h3>
+              <ul className="space-y-2 text-sm text-ink-secondary">
+                <li>Timezone-aware daily schedules</li>
+                <li>Voice Assist &amp; repeating alarms</li>
+                <li>Granular Care Circle permissions</li>
+                <li>Offline sync &amp; WCAG 2.1 AA UI</li>
+              </ul>
+            </div>
+
+            {/* Column 4: Get Started */}
+            <div className="space-y-3">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-ink-secondary">
+                Get Started
+              </h3>
+              <div className="flex flex-col gap-2.5">
+                <Link
+                  to="/login?mode=signup"
+                  className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-btn bg-brand-teal text-sm font-semibold text-white hover:bg-brand-teal-dark transition-colors"
+                >
+                  Create Account
+                </Link>
+                <Link
+                  to="/login"
+                  className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-btn border border-slate-300 bg-surface text-sm font-semibold text-ink-primary hover:bg-slate-50 transition-colors"
+                >
+                  Sign In / Try Demo
+                </Link>
+              </div>
+            </div>
           </div>
 
           <div className="pt-6 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-ink-muted">
             <p>
-              MediMate records schedules and reminders only; it does not diagnose, prescribe, or
-              recommend dosage changes.
+              &copy; {new Date().getFullYear()} MediMate. Reminders and tracking only — does not diagnose, prescribe, or recommend dosage changes.
             </p>
-            <p>Academic Capstone Demonstration · Synthetic sample profiles shown</p>
+            <p>B.E. Capstone Project · Synthetic sample data in demo mode</p>
           </div>
         </div>
       </footer>

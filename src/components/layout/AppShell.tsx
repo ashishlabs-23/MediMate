@@ -392,6 +392,19 @@ export function AppShell({ children }: AppShellProps) {
         {children}
       </main>
 
+      {/* App Footer */}
+      <footer
+        role="contentinfo"
+        className="border-t border-slate-200 bg-surface py-4 px-4 text-xs text-ink-secondary"
+      >
+        <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
+          <p>
+            <strong className="font-semibold text-ink-primary">MediMate</strong> · Medication reminders &amp; adherence tracking only (not a medical device).
+          </p>
+          <p className="text-ink-muted">UN SDG 3 · Accessible Senior &amp; Caregiver Companion</p>
+        </div>
+      </footer>
+
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
