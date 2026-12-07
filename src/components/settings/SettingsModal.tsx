@@ -10,7 +10,8 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, Contrast, Moon, Type, User, Vibrate, Volume2, X } from 'lucide-react';
+import { Bell, BellOff, Contrast, Monitor, Moon, Sun, Type, User, Vibrate, Volume2, X } from 'lucide-react';
+import { useTheme } from '../../contexts/ThemeContext';
 import type { AccessibilityPreferences } from '../../types/firestore';
 import { registerFcmToken } from '../../lib/firebase';
 import {
@@ -69,6 +70,7 @@ export function SettingsModal({
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const wasOpenRef = useRef(false);
+  const { theme, setTheme } = useTheme();
 
   const [notificationStatus, setNotificationStatus] = useState<NotificationStatus>(() =>
     getNotificationStatus()
@@ -390,6 +392,43 @@ export function SettingsModal({
                       />
                     </button>
                   </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Appearance / Theme Mode */}
+          <section aria-labelledby="theme-mode-heading" className="space-y-2.5">
+            <h3
+              id="theme-mode-heading"
+              className="text-xs font-semibold uppercase tracking-wider text-ink-secondary"
+            >
+              Appearance Theme
+            </h3>
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Color theme">
+              {(
+                [
+                  { id: 'light', label: 'Light', icon: Sun },
+                  { id: 'dark', label: 'Dark', icon: Moon },
+                  { id: 'system', label: 'System', icon: Monitor },
+                ] as const
+              ).map(({ id, label, icon: ThemeIcon }) => {
+                const active = theme === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setTheme(id)}
+                    className={`min-h-touch min-w-touch min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-btn border text-sm font-semibold transition-colors focus:outline-none focus:ring-[3px] focus:ring-focus ${
+                      active
+                        ? 'bg-brand-teal text-white border-brand-teal'
+                        : 'bg-surface text-ink-primary border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <ThemeIcon className="w-4 h-4" aria-hidden="true" />
+                    <span>{label}</span>
+                  </button>
                 );
               })}
             </div>

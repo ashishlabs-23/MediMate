@@ -206,5 +206,32 @@ test.describe('MediMate Complete Multi-Device UI & Accessibility Suite', () => {
       await page.keyboard.press('Escape');
       await expect(settingsDialog).toBeHidden();
     });
+
+    test(`Dark mode theme toggle & full dark-mode axe check on ${vp.name}`, async ({ page }) => {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto('/login');
+      await page.getByRole('button', { name: /Try Older Adult Demo/i }).click();
+      await page.waitForURL('**/app/today');
+
+      // Open Settings and select Dark theme
+      await page.locator('button[aria-label*="Settings"]').first().click();
+      const settingsDialog = page.getByRole('dialog', { name: /Settings/i });
+      await expect(settingsDialog).toBeVisible();
+      await settingsDialog.getByRole('button', { name: 'Dark', exact: true }).click();
+      await expect(page.locator('html')).toHaveClass(/dark/);
+      await page.keyboard.press('Escape');
+      await expect(settingsDialog).toBeHidden();
+
+      // Trigger Voice Assist feedback banner in Dark mode and verify contrast
+      await page.getByRole('button', { name: /Read Next/i }).click();
+      await expect(page.getByTestId('voice-feedback-banner')).toBeVisible();
+      await assertNoHorizontalOverflow(page);
+      await assertNoSeriousAxeViolations(page, `dark-patient-${vp.name}`);
+
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, `dark-patient-${vp.name}.png`),
+        fullPage: true,
+      });
+    });
   }
 });

@@ -7,8 +7,9 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { useInRouterContext, useLocation, useNavigate } from 'react-router-dom';
-import { Settings, WifiOff } from 'lucide-react';
+import { Monitor, Moon, Settings, Sun, WifiOff } from 'lucide-react';
 import { useAuthContext } from '../../contexts/AuthContext';
+import { useTheme } from '../../contexts/ThemeContext';
 import type { AccessibilityPreferences } from '../../types/firestore';
 import { InstallPromptBanner } from '../pwa/InstallPromptBanner';
 import { SettingsModal } from '../settings/SettingsModal';
@@ -116,7 +117,15 @@ export function AppShell({ children }: AppShellProps) {
     signOut,
     updateAccessibilityPreferences,
   } = useAuthContext();
+  const { theme, setTheme } = useTheme();
   const inRouter = useInRouterContext();
+
+  const cycleTheme = () => {
+    const next = theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system';
+    setTheme(next);
+  };
+  const ThemeIcon = theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor;
+  const themeLabel = theme === 'light' ? 'Light' : theme === 'dark' ? 'Dark' : 'System';
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isSignOutConfirmOpen, setIsSignOutConfirmOpen] = useState(false);
@@ -281,6 +290,22 @@ export function AppShell({ children }: AppShellProps) {
                 {roleName}
               </span>
             )}
+            <button
+              type="button"
+              onClick={cycleTheme}
+              aria-label={`Theme: ${themeLabel} (tap to switch)`}
+              title={`Theme: ${themeLabel} (tap to switch)`}
+              className="
+                min-h-touch min-w-touch min-h-[44px] min-w-[44px] inline-flex items-center gap-1.5
+                px-3 py-2 rounded-btn bg-white/10 text-white text-sm font-medium
+                hover:bg-white/20 active:bg-white/30
+                focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-brand-teal
+                transition-colors
+              "
+            >
+              <ThemeIcon className="w-4 h-4" aria-hidden="true" />
+              <span className="hidden md:inline">{themeLabel}</span>
+            </button>
             <button
               type="button"
               onClick={() => setIsSettingsOpen(true)}
