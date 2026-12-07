@@ -1589,7 +1589,7 @@ export function TodayView() {
                 type="button"
                 onClick={() => void handleRotateInviteCode()}
                 disabled={isDemoSession || isRotatingCode || !effectivePatientId}
-                aria-label="Rotate Care Circle invite code"
+                aria-label={isRotatingCode ? 'Updating invite code' : 'New Code — rotate Care Circle invite code'}
                 title={isDemoSession ? 'Disabled in demo mode' : 'Revoke current code and generate a new one'}
                 className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-btn border border-slate-300 bg-white text-ink-primary text-xs font-semibold hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shrink-0"
               >
@@ -1600,7 +1600,6 @@ export function TodayView() {
                 type="button"
                 onClick={() => void handleCopyInviteLink()}
                 disabled={!careInviteCode}
-                aria-label="Direct share link"
                 className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-btn bg-brand-teal text-white text-xs font-semibold hover:bg-brand-teal-dark focus:outline-none focus:ring-[3px] focus:ring-focus focus:ring-offset-2 transition-colors shrink-0"
               >
                 {inviteLinkCopied ? (
@@ -1670,7 +1669,11 @@ export function TodayView() {
                 Linked Caregivers ({careCircle?.members?.length ?? 0})
               </h3>
               {careCircle?.members && careCircle.members.length > 0 ? (
-                <ul className="space-y-2 max-h-60 overflow-y-auto">
+                <ul
+                  tabIndex={0}
+                  aria-label="Linked caregivers list"
+                  className="space-y-2 max-h-60 overflow-y-auto focus:outline-none focus:ring-2 focus:ring-focus rounded-btn"
+                >
                   {careCircle.members.map((member) => {
                     const memberPermissions = member.permissions ?? [];
                     return (
