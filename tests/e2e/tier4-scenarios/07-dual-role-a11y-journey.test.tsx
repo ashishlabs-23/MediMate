@@ -246,6 +246,9 @@ describe('Tier 4 — Scenario 07: Dual-Role Accessibility & Role-Switching Journ
 
     window.history.pushState({}, '', '/app/today');
     const firstRender = render(<App />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
 
     // Step 1: Open Settings modal and customize preferences
     fireEvent.click(screen.getByRole('button', { name: /settings|accessibility/i }));
@@ -272,6 +275,9 @@ describe('Tier 4 — Scenario 07: Dual-Role Accessibility & Role-Switching Journ
 
     window.history.pushState({}, '', '/app/today');
     render(<App />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
 
     expect(document.documentElement.classList.contains('high-contrast')).toBe(true);
 
@@ -291,6 +297,9 @@ describe('Tier 4 — Scenario 07: Dual-Role Accessibility & Role-Switching Journ
     const caregiverControl = findSwitcherControl(screen.getByRole('navigation', { name: /main navigation/i }), /caregiver view|caregiver/i);
     expect(caregiverControl).not.toBeNull();
     fireEvent.click(caregiverControl!);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
 
     expect(window.location.pathname).toBe('/app/caregiver');
     expect(
@@ -300,7 +309,7 @@ describe('Tier 4 — Scenario 07: Dual-Role Accessibility & Role-Switching Journ
     expect(signOutSpy).not.toHaveBeenCalled();
   });
 
-  it('T4-S07-02: Demo persona switches between Simple Mode and Caregiver View while preserving a11y classes and session', () => {
+  it('T4-S07-02: Demo persona switches between Simple Mode and Caregiver View while preserving a11y classes and session', async () => {
     currentActor = { uid: 'patient_ramesh', role: 'elderly' };
     seedDueDoseFor('patient_ramesh');
     const signOutSpy = vi.fn(async () => {});
@@ -317,6 +326,9 @@ describe('Tier 4 — Scenario 07: Dual-Role Accessibility & Role-Switching Journ
 
     window.history.pushState({}, '', '/app/today');
     render(<App />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
 
     fireEvent.click(screen.getByRole('button', { name: /settings|accessibility/i }));
     fireEvent.click(
@@ -327,6 +339,9 @@ describe('Tier 4 — Scenario 07: Dual-Role Accessibility & Role-Switching Journ
     const toCaregiver = findSwitcherControl(screen.getByRole('navigation', { name: /main navigation/i }), /caregiver view|caregiver/i);
     expect(toCaregiver).not.toBeNull();
     fireEvent.click(toCaregiver!);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
     expect(window.location.pathname).toBe('/app/caregiver');
     expect(document.documentElement.classList.contains('high-contrast')).toBe(true);
 
@@ -355,6 +370,9 @@ describe('Tier 4 — Scenario 07: Dual-Role Accessibility & Role-Switching Journ
 
     window.history.pushState({}, '', '/app/today');
     render(<App />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
 
     const banner = screen.getByRole('navigation', { name: /main navigation/i });
     expect(findSwitcherControl(banner, /caregiver view/i)).toBeNull();

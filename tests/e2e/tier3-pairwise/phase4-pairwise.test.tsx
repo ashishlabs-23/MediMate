@@ -231,7 +231,7 @@ describe('Tier 3 — Pairwise Interactions Across Phases 4A–4D', () => {
     }
   });
 
-  it('T3-P4-01: [4B High-Contrast + Large-Text] applies both DOM modes simultaneously without breaking TodayView Taken/Snooze', () => {
+  it('T3-P4-01: [4B High-Contrast + Large-Text] applies both DOM modes simultaneously without breaking TodayView Taken/Snooze', async () => {
     vi.useFakeTimers();
     audioStub = stubAudioContext();
     currentActor = { uid: 'real_elderly_1', role: 'elderly' };
@@ -250,6 +250,9 @@ describe('Tier 3 — Pairwise Interactions Across Phases 4A–4D', () => {
 
     window.history.pushState({}, '', '/app/today');
     render(<App />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
 
     fireEvent.click(screen.getByRole('button', { name: /settings|accessibility/i }));
     const dialog = screen.getByRole('dialog');
@@ -265,7 +268,7 @@ describe('Tier 3 — Pairwise Interactions Across Phases 4A–4D', () => {
     expect(screen.getByRole('button', { name: /undo/i })).toBeInTheDocument();
   });
 
-  it('T3-P4-02: [4B Sound OFF + Haptics OFF] suppresses chime and vibrate while preserving TodayView 5s Undo flow', () => {
+  it('T3-P4-02: [4B Sound OFF + Haptics OFF] suppresses chime and vibrate while preserving TodayView 5s Undo flow', async () => {
     vi.useFakeTimers();
     audioStub = stubAudioContext();
     const vibrateSpy = vi.spyOn(navigator, 'vibrate').mockImplementation(() => true);
@@ -285,6 +288,9 @@ describe('Tier 3 — Pairwise Interactions Across Phases 4A–4D', () => {
 
     window.history.pushState({}, '', '/app/today');
     render(<App />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
 
     fireEvent.click(screen.getByRole('button', { name: /settings|accessibility/i }));
     const dialog = screen.getByRole('dialog');
@@ -301,7 +307,7 @@ describe('Tier 3 — Pairwise Interactions Across Phases 4A–4D', () => {
     expect(screen.getByRole('button', { name: /mark metformin as taken/i })).not.toBeDisabled();
   });
 
-  it('T3-P4-03: [4C Dual Role Switcher + 4B Persistence] switching between TodayView and CaregiverDashboard preserves html preferences and session', () => {
+  it('T3-P4-03: [4C Dual Role Switcher + 4B Persistence] switching between TodayView and CaregiverDashboard preserves html preferences and session', async () => {
     const signOutSpy = vi.fn(async () => {});
     currentActor = { uid: 'dual_nirmala', role: 'dual' };
     seedDueDoseFor('dual_nirmala');
@@ -318,6 +324,9 @@ describe('Tier 3 — Pairwise Interactions Across Phases 4A–4D', () => {
 
     window.history.pushState({}, '', '/app/today');
     render(<App />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
 
     fireEvent.click(screen.getByRole('button', { name: /settings|accessibility/i }));
     const dialog = screen.getByRole('dialog');
@@ -327,6 +336,9 @@ describe('Tier 3 — Pairwise Interactions Across Phases 4A–4D', () => {
     expect(document.documentElement.classList.contains('high-contrast')).toBe(true);
 
     fireEvent.click(findSwitcherControl(screen.getByRole('navigation', { name: /main navigation/i }), /caregiver view|caregiver/i));
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
     expect(window.location.pathname).toBe('/app/caregiver');
     expect(document.documentElement.classList.contains('high-contrast')).toBe(true);
     expect(signOutSpy).not.toHaveBeenCalled();
@@ -338,7 +350,7 @@ describe('Tier 3 — Pairwise Interactions Across Phases 4A–4D', () => {
     ).toHaveAttribute('aria-checked', 'true');
   });
 
-  it('T3-P4-04: [4C Demo Persona + 4D Care Circle Invite] demo user switches from Simple Mode to Caregiver View and opens Care Circle Invite Modal', () => {
+  it('T3-P4-04: [4C Demo Persona + 4D Care Circle Invite] demo user switches from Simple Mode to Caregiver View and opens Care Circle Invite Modal', async () => {
     const signOutSpy = vi.fn(async () => {});
     currentActor = { uid: 'patient_ramesh', role: 'elderly' };
     seedDueDoseFor('patient_ramesh');
@@ -355,8 +367,14 @@ describe('Tier 3 — Pairwise Interactions Across Phases 4A–4D', () => {
 
     window.history.pushState({}, '', '/app/today');
     render(<App />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
 
     fireEvent.click(findSwitcherControl(screen.getByRole('navigation', { name: /main navigation/i }), /caregiver view|caregiver/i));
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
     expect(window.location.pathname).toBe('/app/caregiver');
     expect(signOutSpy).not.toHaveBeenCalled();
 
@@ -365,7 +383,7 @@ describe('Tier 3 — Pairwise Interactions Across Phases 4A–4D', () => {
     expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
   });
 
-  it('T3-P4-05: [4B Settings Modal + 4D Invite Modal] opening and closing both modals sequentially leaves zero dialog collision', () => {
+  it('T3-P4-05: [4B Settings Modal + 4D Invite Modal] opening and closing both modals sequentially leaves zero dialog collision', async () => {
     const signOutSpy = vi.fn(async () => {});
     currentActor = { uid: 'caregiver_priya', role: 'caregiver' };
     seedPatientCareCircleScenario(mockDb, { doseStatus: 'due' });
@@ -382,6 +400,9 @@ describe('Tier 3 — Pairwise Interactions Across Phases 4A–4D', () => {
 
     window.history.pushState({}, '', '/app/caregiver');
     render(<App />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
 
     // Open & close Settings
     fireEvent.click(screen.getByRole('button', { name: /settings|accessibility/i }));
@@ -436,6 +457,9 @@ describe('Tier 3 — Pairwise Interactions Across Phases 4A–4D', () => {
 
     window.history.pushState({}, '', '/app/today');
     render(<App />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
 
     fireEvent.click(screen.getByRole('button', { name: /settings|accessibility/i }));
     const dialog = screen.getByRole('dialog');

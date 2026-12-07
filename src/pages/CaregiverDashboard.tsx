@@ -524,6 +524,20 @@ export function CaregiverDashboard() {
     const runFlush = async () => {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       const result = await flushOfflineQueue(currentUid, async (item) => {
+        if (item.actionType === 'med_create') {
+          const medInput = item.payload as Parameters<typeof createMedication>[0];
+          const created = await createMedication(medInput);
+          await generateTodayLogsForMedication(created).catch(() => 0);
+          return;
+        }
+        if (item.actionType === 'care_circle_phone') {
+          const { patientId: targetPatientId, caregiverPhone } = item.payload as {
+            patientId: string;
+            caregiverPhone: string;
+          };
+          await updateCareCirclePhone(targetPatientId, caregiverPhone);
+          return;
+        }
         if (item.actionType === 'med_update') {
           const { updates, reconcile } = item.payload as {
             updates: Parameters<typeof updateMedication>[1];
@@ -811,6 +825,26 @@ export function CaregiverDashboard() {
       );
       await generateTodayLogsForMedication(created).catch(() => 0);
     } catch (err) {
+      if (!isDemoSession && currentUid && isRetryableNetworkError(err)) {
+        const tempId = `offline_med_${Date.now()}`;
+        const nowTs = Timestamp.now();
+        setMedications((prev) => [
+          {
+            ...newMedBase,
+            id: tempId,
+            createdAt: nowTs,
+            updatedAt: nowTs,
+          } as MedicationDocument,
+          ...prev,
+        ]);
+        enqueueOfflineAction({
+          userId: currentUid,
+          doseId: tempId,
+          actionType: 'med_create',
+          payload: newMedBase as unknown as Record<string, unknown>,
+        });
+        return;
+      }
       console.warn('Medication create failed:', err);
       throw err;
     }
@@ -1469,8 +1503,22 @@ export function CaregiverDashboard() {
                       try {
                         await updateCareCirclePhone(patientId, caregiverPhoneInput);
                         setPhoneSaveMsg('Saved.');
-                      } catch {
-                        setPhoneSaveMsg('Failed to save.');
+                      } catch (err) {
+                        if (!isDemoSession && currentUid && isRetryableNetworkError(err)) {
+                          const trimmed = caregiverPhoneInput.trim();
+                          setCareCircle((prev) =>
+                            prev ? { ...prev, caregiverPhone: trimmed } : prev
+                          );
+                          enqueueOfflineAction({
+                            userId: currentUid,
+                            doseId: patientId,
+                            actionType: 'care_circle_phone',
+                            payload: { patientId, caregiverPhone: trimmed },
+                          });
+                          setPhoneSaveMsg('Saved offline — will sync when online.');
+                        } else {
+                          setPhoneSaveMsg('Failed to save.');
+                        }
                       } finally {
                         setIsSavingPhone(false);
                       }

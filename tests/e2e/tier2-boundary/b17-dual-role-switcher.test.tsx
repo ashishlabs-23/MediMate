@@ -156,7 +156,7 @@ describe('Tier 2 — B17: Dual Role Switcher Boundaries & Access Rules (Phase 4C
     document.documentElement.removeAttribute('data-large-text');
   });
 
-  it('T2-B17-01: Single-role non-demo elderly user NEVER sees Dual Role Switcher controls in AppShell', () => {
+  it('T2-B17-01: Single-role non-demo elderly user NEVER sees Dual Role Switcher controls in AppShell', async () => {
     currentActor = { uid: 'real_elderly_1', role: 'elderly' };
     vi.mocked(useAuth).mockReturnValue(
       makePhase4AuthValue({
@@ -170,13 +170,13 @@ describe('Tier 2 — B17: Dual Role Switcher Boundaries & Access Rules (Phase 4C
     window.history.pushState({}, '', '/app/today');
     render(<App />);
 
-    const banner = screen.getByRole('navigation', { name: /main navigation/i });
+    const banner = await screen.findByRole('navigation', { name: /main navigation/i });
     expect(querySwitcherControl(banner, /caregiver view/i)).toBeNull();
     expect(querySwitcherControl(banner, /simple mode/i)).toBeNull();
     expect(within(banner).queryByRole('navigation', { name: /role|view/i })).toBeNull();
   });
 
-  it('T2-B17-02: Single-role non-demo caregiver user NEVER sees Dual Role Switcher controls in AppShell', () => {
+  it('T2-B17-02: Single-role non-demo caregiver user NEVER sees Dual Role Switcher controls in AppShell', async () => {
     currentActor = { uid: 'real_caregiver_1', role: 'caregiver' };
     vi.mocked(useAuth).mockReturnValue(
       makePhase4AuthValue({
@@ -190,7 +190,7 @@ describe('Tier 2 — B17: Dual Role Switcher Boundaries & Access Rules (Phase 4C
     window.history.pushState({}, '', '/app/caregiver');
     render(<App />);
 
-    const banner = screen.getByRole('navigation', { name: /main navigation/i });
+    const banner = await screen.findByRole('navigation', { name: /main navigation/i });
     expect(querySwitcherControl(banner, /simple mode/i)).toBeNull();
     expect(querySwitcherControl(banner, /caregiver view/i)).toBeNull();
   });
@@ -215,7 +215,7 @@ describe('Tier 2 — B17: Dual Role Switcher Boundaries & Access Rules (Phase 4C
     expect(querySwitcherControl(document.body, /simple mode/i)).toBeNull();
   });
 
-  it('T2-B17-04: Active route indicator reflects current view and clicking the already-active view is idempotent', () => {
+  it('T2-B17-04: Active route indicator reflects current view and clicking the already-active view is idempotent', async () => {
     const signOutSpy = vi.fn(async () => {});
     currentActor = { uid: 'dual_nirmala', role: 'dual' };
     vi.mocked(useAuth).mockReturnValue(
@@ -231,7 +231,7 @@ describe('Tier 2 — B17: Dual Role Switcher Boundaries & Access Rules (Phase 4C
     window.history.pushState({}, '', '/app/today');
     render(<App />);
 
-    const banner = screen.getByRole('navigation', { name: /main navigation/i });
+    const banner = await screen.findByRole('navigation', { name: /main navigation/i });
     const simpleControl = querySwitcherControl(banner, /simple mode/i);
     const caregiverControl = querySwitcherControl(banner, /caregiver view|caregiver/i);
     expect(simpleControl).not.toBeNull();

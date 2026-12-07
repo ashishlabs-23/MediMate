@@ -380,7 +380,7 @@ export function TodayView() {
         return;
       }
 
-      const created = await createMedication({
+      const newMedInput = {
         patientId: effectivePatientId,
         name: payload.name,
         dosage: payload.dosage,
@@ -390,12 +390,40 @@ export function TodayView() {
         color: payload.color,
         active: true,
         createdBy: effectivePatientId,
-      });
-      await generateTodayLogsForMedication(created);
+      };
+      try {
+        const created = await createMedication(newMedInput);
+        await generateTodayLogsForMedication(created);
 
-      setIsAddMedModalOpen(false);
-      setErrorMsg(null);
-      setLiveMessage(`Prescription for ${payload.name} added.`);
+        setIsAddMedModalOpen(false);
+        setErrorMsg(null);
+        setLiveMessage(`Prescription for ${payload.name} added.`);
+      } catch (err) {
+        if (!isDemoSession && effectivePatientId && isRetryableNetworkError(err)) {
+          const tempId = `offline_med_${Date.now()}`;
+          const nowTs = Timestamp.now();
+          setMyMedications((prev) => [
+            {
+              ...newMedInput,
+              id: tempId,
+              createdAt: nowTs,
+              updatedAt: nowTs,
+            },
+            ...prev,
+          ]);
+          enqueueOfflineAction({
+            userId: effectivePatientId,
+            doseId: tempId,
+            actionType: 'med_create',
+            payload: newMedInput as unknown as Record<string, unknown>,
+          });
+          setIsAddMedModalOpen(false);
+          setErrorMsg(null);
+          setLiveMessage(`Prescription for ${payload.name} saved offline — will sync when online.`);
+          return;
+        }
+        throw err;
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to add medication';
       setErrorMsg(msg);
@@ -453,6 +481,23 @@ export function TodayView() {
     const syncQueue = () => {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       void flushOfflineQueue(effectivePatientId, async (item) => {
+        if (item.actionType === 'med_create') {
+          const medInput = item.payload as Parameters<typeof createMedication>[0];
+          const created = await createMedication(medInput);
+          await generateTodayLogsForMedication(created).catch(() => 0);
+          return;
+        }
+        if (item.actionType === 'care_circle_phone') {
+          const { patientId: targetPatientId, caregiverPhone } = item.payload as {
+            patientId: string;
+            caregiverPhone: string;
+          };
+          await updateCareCirclePhone(targetPatientId, caregiverPhone);
+          return;
+        }
+        if (item.actionType !== 'taken' && item.actionType !== 'snooze') {
+          throw new Error('Unhandled action type in TodayView');
+        }
         const p = item.payload;
         const patch: DoseUpdatePatch = {
           status: p.status as DoseStatus,
@@ -1783,8 +1828,22 @@ export function TodayView() {
                     try {
                       await updateCareCirclePhone(patientId, caregiverPhoneInput);
                       setPhoneSaveStatus('Saved.');
-                    } catch {
-                      setPhoneSaveStatus('Could not save phone number.');
+                    } catch (err) {
+                      if (!isDemoSession && effectivePatientId && isRetryableNetworkError(err)) {
+                        const trimmed = caregiverPhoneInput.trim();
+                        setCareCircle((prev) =>
+                          prev ? { ...prev, caregiverPhone: trimmed } : prev
+                        );
+                        enqueueOfflineAction({
+                          userId: effectivePatientId,
+                          doseId: patientId,
+                          actionType: 'care_circle_phone',
+                          payload: { patientId, caregiverPhone: trimmed },
+                        });
+                        setPhoneSaveStatus('Saved offline — will sync when online.');
+                      } else {
+                        setPhoneSaveStatus('Could not save phone number.');
+                      }
                     } finally {
                       setIsSavingPhone(false);
                     }

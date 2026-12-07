@@ -104,14 +104,14 @@ describe('Tier 1 — F11: Public Landing Page & Role-Aware Routing (R1)', () => 
 
   it.runIf(hasLanding)(
     'T1-F11-03: Authenticated elderly/dual visiting / redirects to /app/today; caregiver redirects to /app/caregiver',
-    () => {
+    async () => {
       for (const role of ['elderly', 'dual'] as const) {
         vi.mocked(useAuth).mockReturnValue(makeAuthValue({ authenticated: true, role }));
         window.history.pushState({}, '', '/');
         const { unmount } = render(<App />);
 
         expect(window.location.pathname).toBe('/app/today');
-        expect(screen.getByRole('heading', { level: 1, name: /hello,/i })).toBeInTheDocument();
+        expect(await screen.findByRole('heading', { level: 1, name: /hello,/i })).toBeInTheDocument();
         unmount();
       }
 
@@ -120,7 +120,7 @@ describe('Tier 1 — F11: Public Landing Page & Role-Aware Routing (R1)', () => 
       render(<App />);
 
       expect(window.location.pathname).toBe('/app/caregiver');
-      expect(screen.getByRole('heading', { level: 1, name: /caregiver dashboard/i })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { level: 1, name: /caregiver dashboard/i })).toBeInTheDocument();
     }
   );
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContextValue } from '@/contexts/AuthContext';
 import { MockFirestoreDb, seedPatientCareCircleScenario } from '@harness/index';
@@ -152,7 +152,7 @@ describe('Tier 1 — F17: Dual Role Switcher in AppShell Navbar (Phase 4C / R3)'
     document.documentElement.removeAttribute('data-large-text');
   });
 
-  it('T1-F17-01: Dual-role user on /app/today sees Dual Role Switcher controls in AppShell header', () => {
+  it('T1-F17-01: Dual-role user on /app/today sees Dual Role Switcher controls in AppShell header', async () => {
     const signOutSpy = vi.fn(async () => {});
     currentActor = { uid: 'dual_nirmala', role: 'dual' };
     vi.mocked(useAuth).mockReturnValue(
@@ -167,13 +167,16 @@ describe('Tier 1 — F17: Dual Role Switcher in AppShell Navbar (Phase 4C / R3)'
 
     window.history.pushState({}, '', '/app/today');
     render(<App />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
 
     const banner = screen.getByRole('navigation', { name: /main navigation/i });
     expect(findSwitcherControl(banner, /simple mode/i)).toBeInTheDocument();
     expect(findSwitcherControl(banner, /caregiver view|caregiver/i)).toBeInTheDocument();
   });
 
-  it('T1-F17-02: Clicking Caregiver View switches from /app/today to /app/caregiver without calling signOut', () => {
+  it('T1-F17-02: Clicking Caregiver View switches from /app/today to /app/caregiver without calling signOut', async () => {
     const signOutSpy = vi.fn(async () => {});
     currentActor = { uid: 'dual_nirmala', role: 'dual' };
     vi.mocked(useAuth).mockReturnValue(
@@ -188,11 +191,17 @@ describe('Tier 1 — F17: Dual Role Switcher in AppShell Navbar (Phase 4C / R3)'
 
     window.history.pushState({}, '', '/app/today');
     render(<App />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
 
     expect(screen.getByRole('heading', { level: 1, name: /hello,/i })).toBeInTheDocument();
 
     const banner = screen.getByRole('navigation', { name: /main navigation/i });
     fireEvent.click(findSwitcherControl(banner, /caregiver view|caregiver/i));
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
 
     expect(window.location.pathname).toBe('/app/caregiver');
     expect(
@@ -201,7 +210,7 @@ describe('Tier 1 — F17: Dual Role Switcher in AppShell Navbar (Phase 4C / R3)'
     expect(signOutSpy).not.toHaveBeenCalled();
   });
 
-  it('T1-F17-03: Clicking Simple Mode switches from /app/caregiver back to /app/today without logging out', () => {
+  it('T1-F17-03: Clicking Simple Mode switches from /app/caregiver back to /app/today without logging out', async () => {
     const signOutSpy = vi.fn(async () => {});
     currentActor = { uid: 'dual_nirmala', role: 'dual' };
     vi.mocked(useAuth).mockReturnValue(
@@ -216,6 +225,9 @@ describe('Tier 1 — F17: Dual Role Switcher in AppShell Navbar (Phase 4C / R3)'
 
     window.history.pushState({}, '', '/app/caregiver');
     render(<App />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
 
     expect(
       screen.getByRole('heading', { level: 1, name: /caregiver dashboard/i })
@@ -229,7 +241,7 @@ describe('Tier 1 — F17: Dual Role Switcher in AppShell Navbar (Phase 4C / R3)'
     expect(signOutSpy).not.toHaveBeenCalled();
   });
 
-  it('T1-F17-04: Demo elderly persona (patient_ramesh) can switch seamlessly to /app/caregiver and back', () => {
+  it('T1-F17-04: Demo elderly persona (patient_ramesh) can switch seamlessly to /app/caregiver and back', async () => {
     const signOutSpy = vi.fn(async () => {});
     currentActor = { uid: 'patient_ramesh', role: 'elderly' };
     vi.mocked(useAuth).mockReturnValue(
@@ -244,12 +256,15 @@ describe('Tier 1 — F17: Dual Role Switcher in AppShell Navbar (Phase 4C / R3)'
 
     window.history.pushState({}, '', '/app/today');
     render(<App />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
 
-    const banner = screen.getByRole('navigation', { name: /main navigation/i });
+    const banner = await screen.findByRole('navigation', { name: /main navigation/i });
     fireEvent.click(findSwitcherControl(banner, /caregiver view|caregiver/i));
     expect(window.location.pathname).toBe('/app/caregiver');
     expect(
-      screen.getByRole('heading', { level: 1, name: /caregiver dashboard/i })
+      await screen.findByRole('heading', { level: 1, name: /caregiver dashboard/i })
     ).toBeInTheDocument();
 
     fireEvent.click(findSwitcherControl(screen.getByRole('navigation', { name: /main navigation/i }), /simple mode/i));
@@ -257,7 +272,7 @@ describe('Tier 1 — F17: Dual Role Switcher in AppShell Navbar (Phase 4C / R3)'
     expect(signOutSpy).not.toHaveBeenCalled();
   });
 
-  it('T1-F17-05: Demo caregiver persona (caregiver_priya) on /app/caregiver can switch to /app/today without logout', () => {
+  it('T1-F17-05: Demo caregiver persona (caregiver_priya) on /app/caregiver can switch to /app/today without logout', async () => {
     const signOutSpy = vi.fn(async () => {});
     currentActor = { uid: 'caregiver_priya', role: 'caregiver' };
     vi.mocked(useAuth).mockReturnValue(
@@ -272,12 +287,15 @@ describe('Tier 1 — F17: Dual Role Switcher in AppShell Navbar (Phase 4C / R3)'
 
     window.history.pushState({}, '', '/app/caregiver');
     render(<App />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
 
-    const banner = screen.getByRole('navigation', { name: /main navigation/i });
+    const banner = await screen.findByRole('navigation', { name: /main navigation/i });
     fireEvent.click(findSwitcherControl(banner, /simple mode/i));
 
     expect(window.location.pathname).toBe('/app/today');
-    expect(screen.getByRole('heading', { level: 1, name: /hello,/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /hello,/i })).toBeInTheDocument();
     expect(signOutSpy).not.toHaveBeenCalled();
   });
 });

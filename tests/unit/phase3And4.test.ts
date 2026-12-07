@@ -168,6 +168,32 @@ describe('Caregiver offlineQueue actions', () => {
     expect(getPendingOfflineCount(cgUid)).toBe(0);
   });
 
+  it('queues and flushes med_create and care_circle_phone actions', async () => {
+    enqueueOfflineAction({
+      userId: cgUid,
+      doseId: 'offline_med_1',
+      actionType: 'med_create',
+      payload: { name: 'Eye Drops', dosage: '2 drops' },
+    });
+    enqueueOfflineAction({
+      userId: cgUid,
+      doseId: 'patient_ramesh',
+      actionType: 'care_circle_phone',
+      payload: { patientId: 'patient_ramesh', caregiverPhone: '+91 98765 43210' },
+    });
+
+    expect(getPendingOfflineCount(cgUid)).toBe(2);
+
+    const processed: string[] = [];
+    const result = await flushOfflineQueue(cgUid, async (item) => {
+      processed.push(`${item.actionType}:${item.doseId}`);
+    });
+
+    expect(result).toEqual({ synced: 2, remaining: 0 });
+    expect(processed).toEqual(['med_create:offline_med_1', 'care_circle_phone:patient_ramesh']);
+    expect(getPendingOfflineCount(cgUid)).toBe(0);
+  });
+
   it('treats permission-denied and validation errors as non-retryable', () => {
     expect(isRetryableNetworkError({ code: 'permission-denied' })).toBe(false);
     expect(isRetryableNetworkError({ code: 'invalid-argument' })).toBe(false);

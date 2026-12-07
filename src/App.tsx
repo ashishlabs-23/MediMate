@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
 import { AuthProvider, useAuthContext } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
@@ -6,8 +6,13 @@ import { useAuth } from './hooks/useAuth';
 import { LoginScreen } from './components/auth/LoginScreen';
 import { CompleteProfileGate, EmailVerificationGate, requiresEmailVerification } from './components/auth/AuthGates';
 import { LandingPage } from './pages/LandingPage';
-import { TodayView } from './pages/TodayView';
-import { CaregiverDashboard } from './pages/CaregiverDashboard';
+
+const TodayView = lazy(() =>
+  import('./pages/TodayView').then((m) => ({ default: m.TodayView }))
+);
+const CaregiverDashboard = lazy(() =>
+  import('./pages/CaregiverDashboard').then((m) => ({ default: m.CaregiverDashboard }))
+);
 
 function LoadingScreen() {
   return (
@@ -128,7 +133,8 @@ function JoinRoute() {
 
 export function AppRoutes() {
   return (
-    <Routes>
+    <Suspense fallback={<LoadingScreen />}>
+      <Routes>
         <Route path="/" element={<LandingRoute />} />
         <Route path="/welcome" element={<LandingPage />} />
         <Route path="/join" element={<JoinRoute />} />
@@ -152,7 +158,8 @@ export function AppRoutes() {
           }
         />
         <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 }
 
