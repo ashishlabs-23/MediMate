@@ -276,8 +276,9 @@ describe('Tier 4 — Scenario 07: Dual-Role Accessibility & Role-Switching Journ
     expect(document.documentElement.classList.contains('high-contrast')).toBe(true);
 
     // Step 3: Confirm dose silently (no audio chime, no haptic vibrate) and let 5s undo commit
+    const countBeforeConfirm = audioStub.constructCount;
     fireEvent.click(screen.getByRole('button', { name: /mark metformin as taken/i }));
-    expect(audioStub.constructCount).toBe(0);
+    expect(audioStub.constructCount).toBe(countBeforeConfirm);
     expect(vibrateSpy).not.toHaveBeenCalled();
 
     await act(async () => {

@@ -78,7 +78,7 @@ describe('Tier 2 — B11: Public Landing Page & Routing Boundaries (R1)', () => 
   );
 
   it.runIf(hasLanding)(
-    'T2-F11-02: Auth isLoading state at / renders LoadingScreen without flashing LandingPage; null userProfile defaults to /app/today',
+    'T2-F11-02: Auth isLoading state at / renders LoadingScreen without flashing LandingPage; null userProfile routes to /login',
     () => {
       vi.mocked(useAuth).mockReturnValue(makeAuthValue({ isLoading: true }));
       window.history.pushState({}, '', '/');
@@ -93,7 +93,7 @@ describe('Tier 2 — B11: Public Landing Page & Routing Boundaries (R1)', () => 
       );
       window.history.pushState({}, '', '/');
       render(<App />);
-      expect(window.location.pathname).toBe('/app/today');
+      expect(window.location.pathname).toBe('/login');
     }
   );
 

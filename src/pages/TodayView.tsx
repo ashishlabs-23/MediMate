@@ -603,7 +603,7 @@ export function TodayView() {
       unsub();
       unsubRef.current = null;
     };
-  }, [patientId, date, isDemoSession]);
+  }, [patientId, date, isDemoSession, isDemoOrMockPatient]);
 
   // Subscribe to patient's medications list for the "My Medicines" overview
   useEffect(() => {
@@ -733,6 +733,7 @@ export function TodayView() {
       doses,
       effectivePatientId,
       flushPendingUndo,
+      stopActiveAlarm,
       userProfile?.accessibilityPreferences?.soundEnabled,
       userProfile?.accessibilityPreferences?.hapticFeedback,
     ]
@@ -848,7 +849,7 @@ export function TodayView() {
         }
       }
     },
-    [doses, isDemoSession, userProfile?.accessibilityPreferences?.hapticFeedback]
+    [doses, effectivePatientId, isDemoSession, stopActiveAlarm, userProfile?.accessibilityPreferences?.hapticFeedback]
   );
 
   // Find next dose that is due or upcoming (not taken/missed)

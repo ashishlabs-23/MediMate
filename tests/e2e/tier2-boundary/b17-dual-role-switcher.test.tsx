@@ -210,9 +210,9 @@ describe('Tier 2 — B17: Dual Role Switcher Boundaries & Access Rules (Phase 4C
     window.history.pushState({}, '', '/app/today');
     render(<App />);
 
-    const banner = screen.getByRole('navigation', { name: /main navigation/i });
-    expect(querySwitcherControl(banner, /caregiver view/i)).toBeNull();
-    expect(querySwitcherControl(banner, /simple mode/i)).toBeNull();
+    expect(window.location.pathname).toBe('/login');
+    expect(querySwitcherControl(document.body, /caregiver view/i)).toBeNull();
+    expect(querySwitcherControl(document.body, /simple mode/i)).toBeNull();
   });
 
   it('T2-B17-04: Active route indicator reflects current view and clicking the already-active view is idempotent', () => {

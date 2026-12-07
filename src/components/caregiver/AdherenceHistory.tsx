@@ -47,9 +47,12 @@ export function AdherenceHistory({
   dates,
   isLoading = false,
 }: AdherenceHistoryProps) {
-  const displayDates = dates && dates.length > 0 ? dates : getDefaultLast7Dates();
+  const displayDates = useMemo(
+    () => (dates && dates.length > 0 ? dates : getDefaultLast7Dates()),
+    [dates]
+  );
   const todayStr = formatLocalDate(new Date());
-  const safeDoses = Array.isArray(doses) ? doses : [];
+  const safeDoses = useMemo(() => (Array.isArray(doses) ? doses : []), [doses]);
 
   const totalLogged = safeDoses.filter((d) => displayDates.includes(d.scheduledDate)).length;
   const totalTaken = safeDoses.filter(

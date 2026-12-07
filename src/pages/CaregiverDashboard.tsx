@@ -239,7 +239,7 @@ export function CaregiverDashboard() {
     return () => {
       unsub();
     };
-  }, [isCaregiverRole, currentUid, isDemoSession]);
+  }, [isCaregiverRole, currentUid, isDemoSession, isTestMode]);
 
   // Determine active patientId
   const patientId = useMemo(() => {
